@@ -1,0 +1,8 @@
+options(
+  link: {
+    "js": {
+      "exports": [ "conform", "inspect_source", "parse_clock" ],
+      "format": "cjs",
+    },
+  },
+)
