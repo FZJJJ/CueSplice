@@ -1,0 +1,3 @@
+web/core.js linguist-generated=true
+web/sample.js linguist-generated=true
+docs/third-party/* linguist-vendored=true
