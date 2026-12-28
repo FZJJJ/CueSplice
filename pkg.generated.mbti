@@ -9,11 +9,15 @@ import {
 // Values
 pub fn apply_corrections(Plan, Array[(Int32, String)]) -> Result[Array[Cue], String]
 
+pub fn build_trace_report(Array[Cue], Array[Clip], Plan, CaptionFormat, Int32, corrected? : Array[Int32]) -> TraceReport
+
 pub fn check_correction(String) -> Result[Unit, String]
 
 pub fn compact(Array[Cue], gap_ms? : Int32, pad_ms? : Int32) -> Result[Array[Clip], String]
 
 pub fn format_clock(Int32, separator? : String) -> String
+
+pub fn format_speed(Int32) -> String
 
 pub fn parse_captions(String) -> Result[Array[Cue], String]
 
@@ -22,6 +26,12 @@ pub fn parse_clock(String) -> Result[Int32, String]
 pub fn parse_cmx(String, fps? : CmxFps, origin? : String) -> Result[Array[Clip], String]
 
 pub fn parse_edits(String) -> Result[Array[Clip], String]
+
+pub fn plain_caption_text(String) -> String
+
+pub fn reading_rate_x10(Cue) -> Int32
+
+pub fn render_audit_markdown(Array[Cue], Array[Clip], Plan, include_text? : Bool) -> String
 
 pub fn render_captions(Array[Cue], CaptionFormat) -> String
 
@@ -70,6 +80,12 @@ pub(all) struct Cue {
 pub fn Cue::new(Int32, Int32, String, settings? : String, id? : String) -> Self
 
 #derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct OutputSpan {
+  start : Int32
+  end : Int32
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct Piece {
   cue : Cue
   source : Int32
@@ -101,6 +117,43 @@ pub(all) enum ReviewFlag {
 }
 pub fn ReviewFlag::to_tag(Self) -> String
 pub impl @json.ToJson for ReviewFlag
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SourceSpan {
+  start : Int32
+  end : Int32
+  id : String
+}
+pub impl @json.ToJson for SourceSpan
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct TracePiece {
+  source : Int32
+  clip : Int32
+  cue : OutputSpan
+  flags : Array[ReviewFlag]
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct TracePlan {
+  boundaries : Array[Int32]
+  pieces : Array[TracePiece]
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct TraceReport {
+  version : Int32
+  format : CaptionFormat
+  corrected : Array[Int32]
+  threshold : Int32
+  review : Int32
+  dropped : Array[Int32]
+  repeated : Int32
+  clips : Array[Clip]
+  sources : Array[SourceSpan]
+  plan : TracePlan
+}
+pub fn TraceReport::to_json_string(Self) -> String
 
 // Type aliases
 

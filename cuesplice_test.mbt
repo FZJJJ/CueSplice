@@ -39,4 +39,16 @@ test "typed library end-to-end workflow without JSON strings" {
   let edl = "FCM: NON-DROP FRAME\n001 AX V C 01:00:00:00 01:00:01:00 01:00:00:00 01:00:01:00\n"
   let cmx = @core.parse_cmx(edl, fps=@core.CmxFps::Fps24, origin="01:00:00:00").unwrap()
   assert_eq(cmx, [@core.Clip::new(0, 1_000)])
+  let trace = @core.build_trace_report(
+    cues,
+    clips,
+    plan,
+    @core.CaptionFormat::Vtt,
+    750,
+    corrected=[0],
+  )
+  assert_eq(trace.corrected, [0])
+  assert_true(!trace.to_json_string().contains("精彩金句"))
+  let md = @core.render_audit_markdown(cues, clips, plan)
+  assert_true(md.contains("CueSplice"))
 }
