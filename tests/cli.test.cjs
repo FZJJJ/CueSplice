@@ -1,0 +1,144 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const { spawnSync } = require('node:child_process');
+
+const root = path.resolve(__dirname, '..');
+const cli = path.join(root, 'cli.cjs');
+const source = path.join(root, 'examples/bakery.srt');
+const cuts = path.join(root, 'examples/bakery.tsv');
+
+function folder(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cuesplice-test-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return name => path.join(dir, name);
+}
+
+function run(args, status = 0) {
+  const res = spawnSync(process.execPath, [cli, ...args], {
+    encoding: 'utf8', timeout: 15000,
+  });
+  assert.ifError(res.error);
+  assert.equal(res.status, status, res.stderr);
+  if (status === 0) assert.equal(res.stderr, '');
+  if (status === 1) {
+    assert.equal(res.stdout, '');
+    assert.match(res.stderr, /^CueSplice · /);
+    assert.doesNotMatch(res.stderr, /\n +at /);
+  }
+  return res;
+}
+
+test('help and default stdout stay usable without a package manager', () => {
+  assert.match(run(['--help']).stdout, /--compact/);
+  const { stdout } = run([source, cuts]);
+  assert.match(stdout, /^1\n00:00:00,000 --> 00:00:02,000\n六点整/);
+  assert.match(stdout, /00:00:27,560/);
+});
+
+test('strict mode preserves stdout and a text-free report with both time domains', t => {
+  const file = folder(t);
+  const report = file('复核 报告.json');
+  const { stdout, stderr } = run([source, cuts, '--format', 'vtt', '--strict', '--report', report], 2);
+  assert.match(stdout, /^WEBVTT\n\n00:00:00.000/);
+  assert.match(stderr, /2 条/);
+  const raw = fs.readFileSync(report, 'utf8');
+  assert.doesNotMatch(raw, /面包|bakery/);
+  const data = JSON.parse(raw);
+  assert.equal(data.review, 2);
+  assert.equal(data.threshold, 750);
+  assert.deepEqual(data.plan.boundaries, [0, 4600, 13560, 18160, 27560]);
+  assert.deepEqual(data.plan.pieces[0], {
+    source: 7, clip: 0, cue: { start: 0, end: 2000 }, flags: [],
+  });
+  assert.deepEqual(data.sources[7], { start: 26000, end: 28000 });
+  assert.deepEqual(data.plan.pieces[8].flags, ['right', 'short']);
+});
+
+test('compact defaults produce a replayable millisecond TSV', t => {
+  const out = folder(t)('auto.tsv');
+  const { stdout } = run([source, '--compact', '--strict', '--save-edits', out]);
+  assert.deepEqual(fs.readFileSync(out, 'utf8').trim().split('\n').slice(1), [
+    '0.150\t11.650\t1.000', '13.850\t22.650\t1.000', '25.850\t40.000\t1.000',
+  ]);
+  assert.equal(run([source, out]).stdout, stdout);
+  const edited = run([source, '--compact', '--gap-ms', '5000', '--pad-ms', '0']);
+  assert.match(edited.stdout, /00:00:39,700/);
+});
+
+test('detect WEBVTT by contents, allow 0 threshold and explicit SRT conversion', t => {
+  const file = folder(t);
+  fs.writeFileSync(file('v'), '\ufeffWEBVTT\r\n\r\n00:00.000 --> 00:00.300 line:30%\r\n试\r\n');
+  const args = [file('v'), '--compact', '--strict'];
+  assert.match(run(args, 2).stdout, /WEBVTT[\s\S]*line:30%/);
+  assert.match(run([...args, '--min-ms', '0', '--format', 'srt']).stdout,
+    /^1\n00:00:00,000 --> 00:00:00,300\n试\n/);
+});
+
+test('repeated clips, dropped cues and saved explicit edits remain traceable', t => {
+  const f = folder(t);
+  fs.writeFileSync(f('cuts'), '26 28 1.333\n26 28 1.333\n');
+  const { stdout } = run([source, f('cuts'), '--report', f('r'), '--save-edits', f('s'), '--strict']);
+  const data = JSON.parse(fs.readFileSync(f('r')));
+  assert.equal(data.repeated, 1);
+  assert.equal(data.dropped.length, 11);
+  assert.deepEqual(data.plan.pieces.map(p => [p.source, p.clip]), [[7, 0], [7, 1]]);
+  assert.equal(run([source, f('s')]).stdout, stdout);
+});
+
+test('invalid options and compact constraints fail before writing', () => {
+  for (const args of [
+    [], [source], [source, cuts, '--compact'], [source, cuts, '--format', 'ass'],
+    [source, cuts, '--min-ms', '1e3'], [source, cuts, '--min-ms', '4294967296'],
+    [source, '--compact', '--gap-ms', '300'], [source, cuts, '--pad-ms', '9'],
+    [source, cuts, '--strict', '--strict'], [source, cuts, '--bogus'],
+    [source, cuts, '--report'],
+  ]) run(args, 1);
+});
+
+test('read limits are bytes, and invalid UTF-8, non-files and bad edits fail cleanly', t => {
+  const f = folder(t);
+  fs.writeFileSync(f('bad'), Buffer.from([0xc3, 0x28]));
+  assert.match(run([f('bad'), cuts], 1).stderr, /UTF-8/);
+  run([f('missing'), cuts], 1);
+  run([f('.'), cuts], 1);
+  fs.writeFileSync(f('bad'), '3 2 1');
+  assert.match(run([source, f('bad'), '--report', f('new')], 1).stderr, /出点/);
+  assert.equal(fs.existsSync(f('new')), false);
+  fs.writeFileSync(f('big'), '汉'.repeat(90000));
+  assert.match(run([source, f('big')], 1).stderr, /262144/);
+  fs.truncateSync(f('big'), 5 * 1024 * 1024 + 1);
+  assert.match(run([f('big'), cuts], 1).stderr, /5242880/);
+});
+
+test('existing outputs and duplicate destinations never overwrite or leave partial reports', t => {
+  const f = folder(t);
+  fs.writeFileSync(f('taken'), 'keep');
+  const args = [source, cuts, '--report'];
+  run([...args, f('taken')], 1);
+  run([...args, f('new'), '--save-edits', f('taken')], 1);
+  run([...args, f('same'), '--save-edits', f('same')], 1);
+  run([...args, f('new'), '--save-edits', f('absent/sub')], 1);
+  assert.equal(fs.readFileSync(f('taken'), 'utf8'), 'keep');
+  assert.deepEqual(fs.readdirSync(f('.')), ['taken']);
+});
+
+test('no hard links on exFAT: reserve exclusively and roll back failed publication', t => {
+  const f = folder(t);
+  fs.writeFileSync(f('fallback.cjs'),
+    "require('node:fs').linkSync = () => { throw Object.assign(new Error('unsupported'), {code:'ENOTSUP'}) };");
+  const args = ['--require', f('fallback.cjs'), cli, source, cuts, '--report'];
+  const invoke = (...tail) => spawnSync(process.execPath, [...args, ...tail], { encoding: 'utf8' });
+  const first = invoke(f('existing'));
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(JSON.parse(fs.readFileSync(f('existing'))).review, 2);
+  const retry = invoke(f('new'), '--save-edits', f('existing'));
+  assert.equal(retry.status, 1);
+  assert.equal(retry.stdout, '');
+  assert.equal(JSON.parse(fs.readFileSync(f('existing'))).review, 2);
+  assert.deepEqual(fs.readdirSync(f('.')).sort(), ['existing', 'fallback.cjs']);
+});
