@@ -1,5 +1,5 @@
 // Generated file, DON'T EDIT IT
-package "cuesplice/core/ffi"
+package "FZJJJ/cuesplice/ffi"
 
 // Values
 pub fn compact_edits(String, Int32, Int32) -> String

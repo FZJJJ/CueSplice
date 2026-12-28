@@ -114,15 +114,15 @@ fn render_bar(width : Int32, start : Int32, end : Int32, total : Int32) -> Strin
 fn run_showcase() -> Result[String, String] {
   let out = StringBuilder()
   // Scenario 1: Nonlinear reorder + mixed speed ramps + targeted revision.
-  let cues = match @core.parse_captions(BAKERY_SRT) {
+  let cues = match @cuesplice.parse_captions(BAKERY_SRT) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
-  let clips = match @core.parse_edits(BAKERY_EDITS) {
+  let clips = match @cuesplice.parse_edits(BAKERY_EDITS) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
-  let plan = match @core.retime(cues, clips, min_ms=750) {
+  let plan = match @cuesplice.retime(cues, clips, min_ms=750) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
@@ -134,86 +134,86 @@ fn run_showcase() -> Result[String, String] {
   out.write_string("CueSplice · MoonBit 原生引擎演示\n")
   out.write_string("========================================\n\n")
   out.write_string(
-    "[场景 1] 非线性调序 + 混合变速（原片 \{@core.format_clock(source_dur)} -> 成片 \{@core.format_clock(plan.duration())}）\n",
+    "[场景 1] 非线性调序 + 混合变速（原片 \{@cuesplice.format_clock(source_dur)} -> 成片 \{@cuesplice.format_clock(plan.duration())}）\n",
   )
   for i, clip in clips {
     let tag = (i + 1).to_string().pad_start(2, '0')
     let bar = render_bar(28, clip.start, clip.end, source_dur)
-    let speed = @core.format_speed(clip.rate)
+    let speed = @cuesplice.format_speed(clip.rate)
     out.write_string(
-      "  片段 #\{tag} \{bar} \{@core.format_clock(clip.start)}..\{@core.format_clock(clip.end)} (\{speed}) -> 成片 \{@core.format_clock(plan.boundaries[i])}..\{@core.format_clock(plan.boundaries[i + 1])}\n",
+      "  片段 #\{tag} \{bar} \{@cuesplice.format_clock(clip.start)}..\{@cuesplice.format_clock(clip.end)} (\{speed}) -> 成片 \{@cuesplice.format_clock(plan.boundaries[i])}..\{@cuesplice.format_clock(plan.boundaries[i + 1])}\n",
     )
   }
   out.write_string("\n")
-  out.write_string(@core.render_audit_markdown(cues, clips, plan, include_text=true))
-  let revised = match @core.apply_corrections(plan, [(8, "这一步最怕急。")]) {
+  out.write_string(@cuesplice.render_audit_markdown(cues, clips, plan, include_text=true))
+  let revised = match @cuesplice.apply_corrections(plan, [(8, "这一步最怕急。")]) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
-  let report = @core.build_trace_report(
+  let report = @cuesplice.build_trace_report(
     cues,
     clips,
     plan,
-    @core.CaptionFormat::Vtt,
+    @cuesplice.CaptionFormat::Vtt,
     750,
     corrected=[8],
   )
   out.write_string(
-    "\n修订第 9 条截断字幕后导出 WebVTT 首尾预览：\n  第 1 条：\{@core.format_clock(revised[0].start)} --> \{@core.format_clock(revised[0].end)} | \{revised[0].text}\n  第 9 条：\{@core.format_clock(revised[8].start)} --> \{@core.format_clock(revised[8].end)} | \{revised[8].text}\n  隐私追溯报告 JSON 长度：\{report.to_json_string().length()} 字符（已剥离正文，含 corrected=\{report.corrected.length()}）\n\n",
+    "\n修订第 9 条截断字幕后导出 WebVTT 首尾预览：\n  第 1 条：\{@cuesplice.format_clock(revised[0].start)} --> \{@cuesplice.format_clock(revised[0].end)} | \{revised[0].text}\n  第 9 条：\{@cuesplice.format_clock(revised[8].start)} --> \{@cuesplice.format_clock(revised[8].end)} | \{revised[8].text}\n  隐私追溯报告 JSON 长度：\{report.to_json_string().length()} 字符（已剥离正文，含 corrected=\{report.corrected.length()}）\n\n",
   )
 
   // Scenario 2: 24 fps CMX 3600 EDL with 01:00:00:00 source timecode origin.
   let edl_clips = match
-    @core.parse_cmx(
+    @cuesplice.parse_cmx(
       FILM_24FPS_EDL,
-      fps=@core.CmxFps::Fps24,
+      fps=@cuesplice.CmxFps::Fps24,
       origin="01:00:00:00",
     ) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
-  let edl_plan = match @core.retime(cues, edl_clips, min_ms=750) {
+  let edl_plan = match @cuesplice.retime(cues, edl_clips, min_ms=750) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
   out.write_string(
-    "[场景 2] 24 fps CMX 3600 EDL（源时码起点 01:00:00:00 -> 成片 \{@core.format_clock(edl_plan.duration())}，输出 \{edl_plan.pieces.length()} 条字幕）\n",
+    "[场景 2] 24 fps CMX 3600 EDL（源时码起点 01:00:00:00 -> 成片 \{@cuesplice.format_clock(edl_plan.duration())}，输出 \{edl_plan.pieces.length()} 条字幕）\n",
   )
   out.write_string("  标准化 TSV 剪辑清单：\n")
-  for line in @core.render_edits(edl_clips).trim_end().split("\n") {
+  for line in @cuesplice.render_edits(edl_clips).trim_end().split("\n") {
     out.write_string("    \{line}\n")
   }
   out.write_string("\n")
 
   // Scenario 3: YouTube WebVTT metadata headers + cue IDs + auto silence compaction.
-  let yt_cues = match @core.parse_captions(YOUTUBE_VTT) {
+  let yt_cues = match @cuesplice.parse_captions(YOUTUBE_VTT) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
-  let auto_clips = match @core.compact(yt_cues, gap_ms=1200, pad_ms=150) {
+  let auto_clips = match @cuesplice.compact(yt_cues, gap_ms=1200, pad_ms=150) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
-  let yt_plan = match @core.retime(yt_cues, auto_clips, min_ms=750) {
+  let yt_plan = match @cuesplice.retime(yt_cues, auto_clips, min_ms=750) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
-  let yt_report = @core.build_trace_report(
+  let yt_report = @cuesplice.build_trace_report(
     yt_cues,
     auto_clips,
     yt_plan,
-    @core.CaptionFormat::Vtt,
+    @cuesplice.CaptionFormat::Vtt,
     750,
   )
-  let yt_vtt = @core.render_captions(
+  let yt_vtt = @cuesplice.render_captions(
     yt_plan.pieces.map(p => p.cue),
-    @core.CaptionFormat::Vtt,
+    @cuesplice.CaptionFormat::Vtt,
   )
   out.write_string(
     "[场景 3] YouTube WebVTT 元数据标头 + 原始 ID 追溯 + 自动去空白\n",
   )
   out.write_string(
-    "  自动切分 \{auto_clips.length()} 段，成片 \{@core.format_clock(yt_plan.duration())}，保留源 ID：[\{yt_report.sources[0].id}, \{yt_report.sources[1].id}]\n",
+    "  自动切分 \{auto_clips.length()} 段，成片 \{@cuesplice.format_clock(yt_plan.duration())}，保留源 ID：[\{yt_report.sources[0].id}, \{yt_report.sources[1].id}]\n",
   )
   out.write_string("  重映射后 WebVTT 片段：\n")
   for line in yt_vtt.trim_end().split("\n") {

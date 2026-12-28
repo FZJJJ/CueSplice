@@ -1,4 +1,4 @@
-name = "cuesplice/core"
+name = "FZJJJ/cuesplice"
 
 version = "0.1.0"
 
@@ -8,6 +8,8 @@ repository = "https://github.com/FZJJJ/CueSplice"
 
 readme = "README.md"
 
-description = "Traceable subtitle conforming for non-linear edits"
+keywords = ["subtitle", "srt", "webvtt", "edl", "video", "timeline"]
+
+description = "Traceable subtitle conforming for non-linear edits (SRT, WebVTT, CMX 3600 EDL)"
 
 preferred_target = "js"

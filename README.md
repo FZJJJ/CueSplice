@@ -2,7 +2,7 @@
 
 把采访结尾的一句放到片头，中段提到 1.25 倍速，最后再放一次那句原话。CueSplice 让原字幕跟着这份剪辑清单一起移动。它在浏览器内完成时间换算，标出被截断、过短和重叠的句子，支持对重复出现的同一句分别改字，并可本地关联原片音视频进行离线听声复核。
 
-**在线体验：[https://fzjjj.github.io/CueSplice/](https://fzjjj.github.io/CueSplice/)，或下载后双击 [index.html](index.html) 离线试用。** 无需账号、网络、构建或 API 密钥。下载源码包后请先解压整个文件夹。只需单文件时，运行 `node scripts/portable.cjs`，然后打开 `release/CueSplice.html`（亦可在 [Releases](https://github.com/FZJJJ/CueSplice/releases) 直接下载）。命令行、网页与 MoonBit 依赖库共用同一套 `cuesplice/core` 引擎。
+**在线体验：[https://fzjjj.github.io/CueSplice/](https://fzjjj.github.io/CueSplice/) · Mooncakes 文档：[FZJJJ/cuesplice](https://mooncakes.io/docs/FZJJJ/cuesplice) · 或下载后双击 [index.html](index.html) 离线试用。** 无需账号、网络、构建或 API 密钥。下载源码包后请先解压整个文件夹。只需单文件时，运行 `node scripts/portable.cjs`，然后打开 `release/CueSplice.html`（亦可在 [Releases](https://github.com/FZJJJ/CueSplice/releases) 直接下载）。命令行、网页与 MoonBit 依赖库共用同一套 `FZJJJ/cuesplice` 引擎。
 
 ![面包店案例的双轨时间图和字幕复核表](docs/desktop.png)
 
@@ -25,19 +25,19 @@
 
 ## 作为 MoonBit 库使用
 
-根包 `cuesplice/core` 导出强类型数据结构（`Cue`、`Clip`、`Piece`、`Plan`、`PlanSummary`、`CaptionFormat`、`ReviewFlag`、`CmxFps`）与纯函数 API，无需经过 JSON 序列化即可直接在 MoonBit 项目中调用；JS FFI 桥接独立放在子包 [ffi/](ffi/bridge.mbt) 中。
+通过 `moon add FZJJJ/cuesplice` 安装（包文档见 [mooncakes.io/docs/FZJJJ/cuesplice](https://mooncakes.io/docs/FZJJJ/cuesplice)）。根包 `FZJJJ/cuesplice` 导出强类型数据结构（`Cue`、`Clip`、`Piece`、`Plan`、`PlanSummary`、`TraceReport`、`CaptionFormat`、`ReviewFlag`、`CmxFps`）与纯函数 API，无需经过 JSON 序列化即可直接在 MoonBit 项目中调用；JS FFI 桥接独立放在子包 [ffi/](ffi/bridge.mbt) 中。
 
 ```moonbit
-let cues = @core.parse_captions(srt_text).unwrap()
+let cues = @cuesplice.parse_captions(srt_text).unwrap()
 let clips = [
-  @core.Clip::new(26_000, 30_600),
-  @core.Clip::new(0, 11_200, rate=1250),
+  @cuesplice.Clip::new(26_000, 30_600),
+  @cuesplice.Clip::new(0, 11_200, rate=1250),
 ]
-let plan = @core.retime(cues, clips, min_ms=750).unwrap()
-let audit_md = @core.render_audit_markdown(cues, clips, plan)
-let trace = @core.build_trace_report(cues, clips, plan, @core.CaptionFormat::Vtt, 750)
-let revised = @core.apply_corrections(plan, [(0, "第一炉出炉。")]).unwrap()
-let vtt = @core.render_captions(revised, @core.CaptionFormat::Vtt)
+let plan = @cuesplice.retime(cues, clips, min_ms=750).unwrap()
+let audit_md = @cuesplice.render_audit_markdown(cues, clips, plan)
+let trace = @cuesplice.build_trace_report(cues, clips, plan, @cuesplice.CaptionFormat::Vtt, 750)
+let revised = @cuesplice.apply_corrections(plan, [(0, "第一炉出炉。")]).unwrap()
+let vtt = @cuesplice.render_captions(revised, @cuesplice.CaptionFormat::Vtt)
 ```
 
 完整公开接口签名见 [pkg.generated.mbti](pkg.generated.mbti)，黑盒测试见 [cuesplice_test.mbt](cuesplice_test.mbt)。仓库内置纯 MoonBit 可运行示例包 [demo/main.mbt](demo/main.mbt)，无需 Node.js 即可在 JS / Wasm-GC / Native 任意后端直接运行：

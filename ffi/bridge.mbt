@@ -6,21 +6,21 @@ fn failure(message : String) -> String {
 }
 
 ///|
-fn source_data(data : String) -> Result[Array[@core.Cue], String] {
+fn source_data(data : String) -> Result[Array[@cuesplice.Cue], String] {
   if data.length() > 5242880 {
     return Err("原字幕过大，请拆分为 5 MB 内的文件")
   }
   if data.contains_char('\u{0}') {
     return Err("请转存为 UTF-8 字幕后再试")
   }
-  @core.parse_captions(data)
+  @cuesplice.parse_captions(data)
 }
 
 ///|
 /// Human-friendly timestamps at the interface, integers everywhere inside.
 #export_name("parseClock")
 pub fn parse_clock(value : String) -> Int32 {
-  match @core.parse_clock(value) {
+  match @cuesplice.parse_clock(value) {
     Ok(n) => n
     Err(_) => -1
   }
@@ -52,7 +52,7 @@ pub fn compact_edits(source : String, gap : Int32, pad : Int32) -> String {
     Ok(list) => list
     Err(msg) => return failure(msg)
   }
-  let cuts = match @core.compact(cues, gap_ms=gap, pad_ms=pad) {
+  let cuts = match @cuesplice.compact(cues, gap_ms=gap, pad_ms=pad) {
     Ok(list) => list
     Err(msg) => return failure(msg)
   }
@@ -70,11 +70,11 @@ pub fn conform(
   threshold : Int32,
   format : String,
 ) -> String {
-  let fmt = match @core.CaptionFormat::parse(format) {
+  let fmt = match @cuesplice.CaptionFormat::parse(format) {
     Ok(v) => v
     Err(msg) => return failure(msg)
   }
-  let clips = match @core.parse_edits(edits) {
+  let clips = match @cuesplice.parse_edits(edits) {
     Ok(list) => list
     Err(msg) => return failure(msg)
   }
@@ -82,12 +82,12 @@ pub fn conform(
     Ok(list) => list
     Err(msg) => return failure(msg)
   }
-  let plan = match @core.retime(cues, clips, min_ms=threshold) {
+  let plan = match @cuesplice.retime(cues, clips, min_ms=threshold) {
     Ok(value) => value
     Err(msg) => return failure(msg)
   }
   let summary = plan.summary(cues.length())
-  let subtitle = @core.render_captions(plan.pieces.map(p => p.cue), fmt)
+  let subtitle = @cuesplice.render_captions(plan.pieces.map(p => p.cue), fmt)
   let reply : Json = {
     "ok": true,
     "version": 1,
@@ -111,7 +111,7 @@ pub fn correct(
   format : String,
   patches : String,
 ) -> String {
-  let fmt = match @core.CaptionFormat::parse(format) {
+  let fmt = match @cuesplice.CaptionFormat::parse(format) {
     Ok(v) => v
     Err(_) => return failure("未知字幕格式")
   }
@@ -125,21 +125,21 @@ pub fn correct(
     Ok(xs) => xs
     Err(e) => return failure(e)
   }
-  let clips = match @core.parse_edits(edits) {
+  let clips = match @cuesplice.parse_edits(edits) {
     Ok(xs) => xs
     Err(e) => return failure(e)
   }
-  let plan = match @core.retime(cues, clips, min_ms=0) {
+  let plan = match @cuesplice.retime(cues, clips, min_ms=0) {
     Ok(value) => value
     Err(e) => return failure(e)
   }
-  let out = match @core.apply_corrections(plan, changes) {
+  let out = match @cuesplice.apply_corrections(plan, changes) {
     Ok(xs) => xs
     Err(e) => return failure(e)
   }
   let reply : Json = {
     "ok": true,
-    "subtitle": @json.to_json(@core.render_captions(out, fmt)),
+    "subtitle": @json.to_json(@cuesplice.render_captions(out, fmt)),
   }
   reply.stringify()
 }
