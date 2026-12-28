@@ -58,4 +58,6 @@ node tests/browser.cjs release/CueSplice.html
 
 ## 许可与开发说明
 
-本项目拟采用 [MIT 许可证](LICENSE)。示例故事与清单为项目原创。编译产物含 MoonBit 标准库代码，见 [Apache 2.0 许可](docs/third-party/LICENSE)及[第三方声明](docs/third-party/NOTICE)。Codex 参与了选题、实现、测试和文档。无需在线模型，默认不持久化输入。
+本项目采用 [MIT 许可证](LICENSE)。示例故事与清单为项目原创。编译产物含 MoonBit 标准库代码，见 [Apache 2.0 许可](docs/third-party/LICENSE)及[第三方声明](docs/third-party/NOTICE)。
+
+首版原型由 Codex 根据开发者的任务要求完成选题、主要实现、测试和文档。初始提交在本地完成，使用 CueSplice Development 通用署名，随后将原始历史推送至 [GitHub](https://github.com/FZJJJ/CueSplice)。后续自动检查见 [GitHub Actions](https://github.com/FZJJJ/CueSplice/actions/workflows/ci.yml)。工具运行无需在线模型，默认不持久化输入。

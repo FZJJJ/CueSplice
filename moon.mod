@@ -4,6 +4,8 @@ version = "0.1.0"
 
 license = "MIT"
 
+repository = "https://github.com/FZJJJ/CueSplice"
+
 readme = "README.md"
 
 description = "Traceable subtitle conforming for non-linear edits"
