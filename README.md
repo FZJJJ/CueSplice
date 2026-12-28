@@ -2,7 +2,7 @@
 
 把采访结尾的一句放到片头，中段提到 1.25 倍速，最后再放一次那句原话。CueSplice 让原字幕跟着这份剪辑清单一起移动。它在浏览器内完成时间换算，标出被截断、过短和重叠的句子，支持对重复出现的同一句分别改字，并可本地关联原片音视频进行离线听声复核。
 
-**双击 [index.html](index.html) 即可试用。** 无需账号、网络、构建或 API 密钥。下载源码包后请先解压整个文件夹。只需单文件时，运行 `node scripts/portable.cjs`，然后打开 `release/CueSplice.html`。命令行、网页与 MoonBit 依赖库共用同一套 `cuesplice/core` 引擎。
+**在线体验：[https://fzjjj.github.io/CueSplice/](https://fzjjj.github.io/CueSplice/)，或下载后双击 [index.html](index.html) 离线试用。** 无需账号、网络、构建或 API 密钥。下载源码包后请先解压整个文件夹。只需单文件时，运行 `node scripts/portable.cjs`，然后打开 `release/CueSplice.html`（亦可在 [Releases](https://github.com/FZJJJ/CueSplice/releases) 直接下载）。命令行、网页与 MoonBit 依赖库共用同一套 `cuesplice/core` 引擎。
 
 ![面包店案例的双轨时间图和字幕复核表](docs/desktop.png)
 
@@ -34,11 +34,19 @@ let clips = [
   @core.Clip::new(0, 11_200, rate=1250),
 ]
 let plan = @core.retime(cues, clips, min_ms=750).unwrap()
+let audit_md = @core.render_audit_markdown(cues, clips, plan)
+let trace = @core.build_trace_report(cues, clips, plan, @core.CaptionFormat::Vtt, 750)
 let revised = @core.apply_corrections(plan, [(0, "第一炉出炉。")]).unwrap()
 let vtt = @core.render_captions(revised, @core.CaptionFormat::Vtt)
 ```
 
-完整公开接口签名见 [pkg.generated.mbti](pkg.generated.mbti) 与黑盒示例 [cuesplice_test.mbt](cuesplice_test.mbt)。
+完整公开接口签名见 [pkg.generated.mbti](pkg.generated.mbti)，黑盒测试见 [cuesplice_test.mbt](cuesplice_test.mbt)。仓库内置纯 MoonBit 可运行示例包 [demo/main.mbt](demo/main.mbt)，无需 Node.js 即可在 JS / Wasm-GC / Native 任意后端直接运行：
+
+```sh
+moon run demo
+moon run --target wasm-gc demo
+moon run --target native demo
+```
 
 ## 引擎与可复现验证
 
@@ -46,7 +54,7 @@ let vtt = @core.render_captions(revised, @core.CaptionFormat::Vtt)
 
 片段时长按整数倍速的公共分母累计，再四舍五入到毫秒，避免每段各自舍入引起长期漂移。交集小于 1 毫秒时尽量在片段内保留 1 毫秒。如果片段本身舍入为零长，就不产生字幕。切到半句话会保留全文并打标，无法自动推断哪几个字被剪掉。默认不足 750 毫秒标记为过短。重叠会标记双方。
 
-[修订模块](review.mbt)按成片索引校验并应用文字修改，[JS 桥接子包](ffi/bridge.mbt)供网页和 CLI 调用。JS 产物与示例已随仓库提供。只做快速验收需要 Node.js 20 或以上。
+[修订模块](review.mbt)按成片索引校验并应用文字修改，[复核报告模块](report.mbt)生成隐私追溯 `TraceReport` JSON 与 Markdown 复核表，[JS 桥接子包](ffi/bridge.mbt)供网页和 CLI 调用。JS 产物与示例已随仓库提供。只做快速验收需要 Node.js 20 或以上。
 
 ```sh
 node --test tests/cli.test.cjs
@@ -71,7 +79,7 @@ node tests/browser.cjs
 node tests/browser.cjs release/CueSplice.html
 ```
 
-2026 年 12 月 28 日实测，三个编译目标各通过 36 项核心与桥接测试，CLI 通过 11 项。普通网页和单文件版均在 Chrome 桌面及模拟手机尺寸下通过，包含无 HTTP 请求、错误恢复、自定义短字幕阈值、多帧率 EDL、文字修订保留与撤销、离线本地音视频联动复核和文件下载检查。
+2026 年 12 月 28 日实测，三个编译目标各通过 40 项核心、报告、桥接与示例测试，`moon run demo` 在 JS / Wasm-GC / Native 三端均通过，CLI 通过 11 项。普通网页和单文件版均在 Chrome 桌面及模拟手机尺寸下通过，包含无 HTTP 请求、错误恢复、自定义短字幕阈值、多帧率 EDL、文字修订保留与撤销、离线本地音视频联动复核和文件下载检查。
 
 ## 许可与开发说明
 

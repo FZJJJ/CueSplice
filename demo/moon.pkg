@@ -1,0 +1,5 @@
+import {
+  "cuesplice/core",
+}
+
+pkgtype(kind: "executable")
