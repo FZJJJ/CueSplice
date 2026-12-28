@@ -1,20 +1,93 @@
 // Generated file, DON'T EDIT IT
 package "cuesplice/core"
 
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
 // Values
-pub fn compact_edits(String, Int32, Int32) -> String
+pub fn apply_corrections(Plan, Array[(Int32, String)]) -> Result[Array[Cue], String]
 
-pub fn conform(String, String, Int32, String) -> String
+pub fn check_correction(String) -> Result[Unit, String]
 
-pub fn correct(String, String, String, String) -> String
+pub fn compact(Array[Cue], gap_ms? : Int32, pad_ms? : Int32) -> Result[Array[Clip], String]
 
-pub fn inspect_source(String) -> String
+pub fn format_clock(Int32, separator? : String) -> String
 
-pub fn parse_clock(String) -> Int32
+pub fn parse_captions(String) -> Result[Array[Cue], String]
+
+pub fn parse_clock(String) -> Result[Int32, String]
+
+pub fn parse_cmx(String) -> Result[Array[Clip], String]
+
+pub fn parse_edits(String) -> Result[Array[Clip], String]
+
+pub fn render_captions(Array[Cue], CaptionFormat) -> String
+
+pub fn retime(Array[Cue], Array[Clip], min_ms? : Int32) -> Result[Plan, String]
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum CaptionFormat {
+  Srt
+  Vtt
+}
+pub fn CaptionFormat::parse(String) -> Result[Self, String]
+pub impl @json.ToJson for CaptionFormat
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct Clip {
+  start : Int32
+  end : Int32
+  rate : Int32
+}
+pub fn Clip::new(Int32, Int32, rate? : Int32) -> Self
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct Cue {
+  start : Int32
+  end : Int32
+  text : String
+  settings : String
+  id : String
+}
+pub fn Cue::new(Int32, Int32, String, settings? : String, id? : String) -> Self
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct Piece {
+  cue : Cue
+  source : Int32
+  clip : Int32
+  flags : Array[ReviewFlag]
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct Plan {
+  pieces : Array[Piece]
+  boundaries : Array[Int32]
+}
+pub fn Plan::duration(Self) -> Int32
+pub fn Plan::summary(Self, Int32) -> PlanSummary
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct PlanSummary {
+  dropped : Array[Int32]
+  repeated : Int32
+  review : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReviewFlag {
+  Left
+  Right
+  Short
+  Overlap
+}
+pub fn ReviewFlag::to_tag(Self) -> String
+pub impl @json.ToJson for ReviewFlag
 
 // Type aliases
 

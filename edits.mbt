@@ -34,7 +34,7 @@ fn speed_value(value : StringView) -> Int32 {
 ///|
 /// Read source in/out and optional playback speed in destination order.
 /// Clips are deliberately not sorted or coalesced. Repetition is an edit.
-fn parse_edits(data : String) -> Result[Array[Clip], String] {
+pub fn parse_edits(data : String) -> Result[Array[Clip], String] {
   if data.length() > 262144 {
     return Err("剪辑清单超过 256 Ki 个字符")
   }
@@ -90,11 +90,13 @@ fn parse_edits(data : String) -> Result[Array[Clip], String] {
 ///|
 /// Build an edit list from subtitle coverage, not an audio detector.
 /// Merge overlaps and short gaps first, then add handles on both ends.
-fn compact(
+pub fn compact(
   cues : Array[Cue],
-  gap : Int32,
-  pad : Int32,
+  gap_ms? : Int32 = 1200,
+  pad_ms? : Int32 = 150,
 ) -> Result[Array[Clip], String] {
+  let gap = gap_ms
+  let pad = pad_ms
   if gap < 1 || gap > 60000 || pad < 0 || pad * 2 >= gap || pad > 30000 {
     return Err(
       "空白阈值需在 1 至 60000 毫秒内，且大于两侧留白之和",

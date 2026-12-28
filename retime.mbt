@@ -86,15 +86,15 @@ fn retime_piece(
     boundaries[clip + 1] - 1,
   )
   let end = (origin + retime_offset(hi, cut.rate, bias)).max(start + 1)
-  let flags : Array[String] = []
+  let flags : Array[ReviewFlag] = []
   if src.start < cut.start {
-    flags.push("left")
+    flags.push(Left)
   }
   if src.end > cut.end {
-    flags.push("right")
+    flags.push(Right)
   }
   if end - start < min_ms {
-    flags.push("short")
+    flags.push(Short)
   }
   { cue: { ..src, start, end, }, source, clip, flags, }
 }
@@ -113,10 +113,10 @@ priv struct RetimeEvent {
 /// An interval meets only the opposite intervals open at its start, so
 /// every intersection is emitted exactly once. Expected cost for N inputs
 /// and K pieces is O(N log N + K log K), with O(N + K) working space.
-fn retime(
+pub fn retime(
   cues : Array[Cue],
   clips : Array[Clip],
-  min_ms : Int32,
+  min_ms? : Int32 = 750,
 ) -> Result[Plan, String] {
   if min_ms < 0 || min_ms > RETIME_MAX_MS {
     return Err("最短字幕时长须在 0 至 359999999 毫秒内")
@@ -209,7 +209,7 @@ fn retime(
   for i, p in pieces {
     if p.cue.start < farthest ||
       (i + 1 < pieces.length() && pieces[i + 1].cue.start < p.cue.end) {
-      p.flags.push("overlap")
+      p.flags.push(Overlap)
     }
     farthest = farthest.max(p.cue.end)
   }

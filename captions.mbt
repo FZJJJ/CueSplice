@@ -78,8 +78,20 @@ fn caption_clock(
 }
 
 ///|
-fn read_time(value : String) -> Result[Int32, String] {
+/// Parse a cut-sheet timestamp (seconds, MM:SS.mmm, or HH:MM:SS.mmm) into milliseconds.
+pub fn parse_clock(value : String) -> Result[Int32, String] {
   caption_clock(value.trim(), Cut)
+}
+
+///|
+fn read_time(value : String) -> Result[Int32, String] {
+  parse_clock(value)
+}
+
+///|
+/// Format an integer millisecond timestamp as HH:MM:SS<sep>mmm.
+pub fn format_clock(ms : Int32, separator? : String = ".") -> String {
+  stamp(ms, separator)
 }
 
 ///|
@@ -236,9 +248,12 @@ fn caption_markup_supported(line : StringView) -> Bool {
 }
 
 ///|
-/// Read a single pass over line views. NOTE blocks and source identifiers
-/// don't participate in the edit and are intentionally omitted on export.
-fn parse_captions(source : String) -> Result[Array[Cue], String] {
+/// Parse UTF-8 SRT or WebVTT captions into millisecond-accurate cues.
+/// Fails closed on malformed clocks, unsupported blocks, or inline timestamps.
+pub fn parse_captions(source : String) -> Result[Array[Cue], String] {
+  if source.length() > 5242880 {
+    return Err("原字幕过大，请拆分为 5 MB 内的文件")
+  }
   if source.contains_char('\u{0000}') {
     return Err("字幕含空字符，请检查文件编码")
   }
@@ -347,7 +362,7 @@ fn parse_captions(source : String) -> Result[Array[Cue], String] {
     if cues.length() >= 50000 {
       return Err("字幕数量超出 50000 条限制")
     }
-    cues.push(Cue::{ start, end, settings, text: text.to_string(), })
+    cues.push(Cue::{ start, end, settings, text: text.to_string(), id: "" })
   }
   if cues.is_empty() {
     return Err("未找到字幕，请导入 SRT 或 WebVTT 文件")
@@ -356,8 +371,9 @@ fn parse_captions(source : String) -> Result[Array[Cue], String] {
 }
 
 ///|
-fn render_captions(cues : Array[Cue], format : String) -> String {
-  let is_vtt = format == "vtt"
+/// Serialize cues to SRT or WebVTT. WebVTT settings are kept only in VTT output.
+pub fn render_captions(cues : Array[Cue], format : CaptionFormat) -> String {
+  let is_vtt = format == Vtt
   let sep = if is_vtt { "." } else { "," }
   let out = StringBuilder()
   if is_vtt {

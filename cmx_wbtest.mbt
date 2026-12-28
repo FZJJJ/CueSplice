@@ -18,7 +18,7 @@ test "CMX: ignore the sequence origin, preserve source order and frame accuracy"
     (26000, 30600, 1000),
     (0, 5600, 1000),
   ])
-  assert_eq(retime([], cuts, 0).unwrap().boundaries, [0, 4600, 10200])
+  assert_eq(retime([], cuts, min_ms=0).unwrap().boundaries, [0, 4600, 10200])
   assert_eq(cmx_ms("23:59:59:24"), Some(86_399_960))
 }
 

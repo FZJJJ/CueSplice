@@ -1,0 +1,10 @@
+import {
+  "cuesplice/core",
+  "moonbitlang/core/json",
+}
+
+pkgtype(kind: "foreign_library")
+
+options(
+  link: { "js": { "format": "cjs" } },
+)

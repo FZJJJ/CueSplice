@@ -1,11 +1,11 @@
 ///|
 fn rt_cue(start : Int32, end : Int32) -> Cue {
-  { start, end, text: "你好\n🌊", settings: "line:30%", }
+  { start, end, text: "你好\n🌊", settings: "line:30%", id: "" }
 }
 
 ///|
 fn rt_cut(start : Int32, end : Int32, rate : Int32) -> Clip {
-  { start, end, rate, }
+  { start, end, rate }
 }
 
 ///|
@@ -16,7 +16,11 @@ fn rt_rows(plan : Plan) -> Array[(Int32, Int32, Int32, Int32)] {
 ///|
 test "retime: half-open edges, adjacent cuts, preserved VTT payload" {
   let cues = [rt_cue(0, 10), rt_cue(10, 20), rt_cue(20, 30)]
-  let plan = retime(cues, [rt_cut(10, 20, 1000), rt_cut(20, 30, 1000)], 10).unwrap()
+  let plan = retime(
+    cues,
+    [rt_cut(10, 20, 1000), rt_cut(20, 30, 1000)],
+    min_ms=10,
+  ).unwrap()
   assert_eq(plan.boundaries, [0, 10, 20])
   assert_eq(rt_rows(plan), [(1, 0, 0, 10), (2, 1, 10, 20)])
   for p in plan.pieces {
@@ -34,7 +38,7 @@ test "retime: reordering, repetitions, both trims, dropped gap, zero threshold" 
   let plan = retime(
     cues,
     [cut, rt_cut(0, 30, 250), cut, rt_cut(110, 230, 1000)],
-    0,
+    min_ms=0,
   ).unwrap()
   assert_eq(plan.boundaries, [0, 50, 170, 220, 340])
   assert_eq(rt_rows(plan), [
@@ -44,10 +48,10 @@ test "retime: reordering, repetitions, both trims, dropped gap, zero threshold" 
     (0, 3, 220, 330),
   ])
   assert_eq(plan.pieces.map(p => p.flags), [
-    ["left", "right"],
-    ["right"],
-    ["left", "right"],
-    ["left"],
+    [Left, Right],
+    [Right],
+    [Left, Right],
+    [Left],
   ])
 }
 
@@ -60,42 +64,50 @@ test "retime: all parties in nested and chained overlaps, but not touching inter
     rt_cue(1, 2),
     rt_cue(30, 31),
   ]
-  let plan = retime(cues, [rt_cut(0, 31, 1000)], 2).unwrap()
+  let plan = retime(cues, [rt_cut(0, 31, 1000)], min_ms=2).unwrap()
   assert_eq(plan.pieces.map(p => p.source), [2, 3, 1, 0, 4])
   assert_eq(plan.pieces.map(p => p.flags), [
-    ["overlap"],
-    ["short", "overlap"],
-    ["short", "overlap"],
-    ["overlap"],
-    ["short"],
+    [Overlap],
+    [Short, Overlap],
+    [Short, Overlap],
+    [Overlap],
+    [Short],
   ])
 }
 
 ///|
 test "retime: tied starts preserve source index even after cropping or rounding" {
   let cues = [rt_cue(11, 16), rt_cue(8, 11), rt_cue(10, 12)]
-  let plan = retime(cues, [rt_cut(10, 14, 4000)], 2).unwrap()
+  let plan = retime(cues, [rt_cut(10, 14, 4000)], min_ms=2).unwrap()
   assert_eq(rt_rows(plan), [(0, 0, 0, 1), (1, 0, 0, 1), (2, 0, 0, 1)])
   assert_eq(plan.pieces.map(p => p.flags), [
-    ["right", "short", "overlap"],
-    ["left", "short", "overlap"],
-    ["short", "overlap"],
+    [Right, Short, Overlap],
+    [Left, Short, Overlap],
+    [Short, Overlap],
   ])
 }
 
 ///|
 test "retime: sub-ms intersections remain inside the cut, even at the trailing edge" {
-  let plan = retime([rt_cue(0, 1), rt_cue(7, 8)], [rt_cut(0, 8, 4000)], 1).unwrap()
+  let plan = retime([rt_cue(0, 1), rt_cue(7, 8)], [rt_cut(0, 8, 4000)], min_ms=1).unwrap()
   assert_eq(rt_rows(plan), [(0, 0, 0, 1), (1, 0, 1, 2)])
   assert_eq(plan.pieces.map(p => p.flags), [[], []])
-  let tiny = retime([rt_cue(0, 1)], Array::make(4, rt_cut(0, 1, 4000)), 1).unwrap()
+  let tiny = retime(
+    [rt_cue(0, 1)],
+    Array::make(4, rt_cut(0, 1, 4000)),
+    min_ms=1,
+  ).unwrap()
   assert_eq(tiny.boundaries, [0, 0, 1, 1, 1])
   assert_eq(rt_rows(tiny), [(0, 1, 0, 1)])
 }
 
 ///|
 test "retime: no accumulated drift and no re-rounding from a rounded origin" {
-  let plan = retime([rt_cue(1, 3)], Array::make(500, rt_cut(0, 3, 2000)), 0).unwrap()
+  let plan = retime(
+    [rt_cue(1, 3)],
+    Array::make(500, rt_cut(0, 3, 2000)),
+    min_ms=0,
+  ).unwrap()
   for i, edge in plan.boundaries {
     assert_eq(edge, (3 * i + 1) / 2)
   }
@@ -117,7 +129,7 @@ test "retime: mixed rates with a common denominator larger than Int64" {
     (3999, 2544),
   ]
   let clips = shapes.map(s => rt_cut(0, s.1, s.0))
-  let plan = retime([rt_cue(3, 2544)], clips, 0).unwrap()
+  let plan = retime([rt_cue(3, 2544)], clips, min_ms=0).unwrap()
   assert_eq(plan.boundaries, [0, 2, 22, 78, 781, 977, 1160, 4712, 5348])
   assert_eq(plan.pieces.map(p => p.cue.start), [
     1, 4, 25, 87, 783, 979, 1172, 4713,
@@ -128,18 +140,18 @@ test "retime: mixed rates with a common denominator larger than Int64" {
 test "retime: very long clips remain exact, including the fractional overflow case" {
   let limit = 359_999_999
   let cut = rt_cut(0, limit, 1000)
-  let plan = retime([rt_cue(limit - 1, limit)], [cut], 0).unwrap()
+  let plan = retime([rt_cue(limit - 1, limit)], [cut], min_ms=0).unwrap()
   assert_eq(rt_rows(plan), [(0, 0, limit - 1, limit)])
   assert_eq(retime_offset(limit, 250, 0), 1_439_999_996)
-  assert_true(retime([], [cut, rt_cut(0, 1, 4000)], 0) is Err(_))
-  assert_true(retime([], [rt_cut(0, limit, 250)], 0) is Err(_))
+  assert_true(retime([], [cut, rt_cut(0, 1, 4000)], min_ms=0) is Err(_))
+  assert_true(retime([], [rt_cut(0, limit, 250)], min_ms=0) is Err(_))
 }
 
 ///|
 test "retime: no source cues or no intersections still produce a timeline" {
   let clips = [rt_cut(100, 200, 1000), rt_cut(300, 400, 2000)]
   for cues in [[], [rt_cue(200, 300)]] {
-    let plan = retime(cues, clips, 0).unwrap()
+    let plan = retime(cues, clips, min_ms=0).unwrap()
     assert_eq(plan.boundaries, [0, 100, 150])
     assert_true(plan.pieces.is_empty())
   }
@@ -148,9 +160,9 @@ test "retime: no source cues or no intersections still produce a timeline" {
 ///|
 test "retime: invalid bounds, speed, missing cuts and review threshold" {
   let cut = rt_cut(1, 2, 1000)
-  assert_true(retime([], [], 0) is Err(_))
-  assert_true(retime([], [cut], -1) is Err(_))
-  assert_true(retime([], [cut], 360_000_000) is Err(_))
+  assert_true(retime([], [], min_ms=0) is Err(_))
+  assert_true(retime([], [cut], min_ms=-1) is Err(_))
+  assert_true(retime([], [cut], min_ms=360_000_000) is Err(_))
   for
     bad in [
       rt_cut(-1, 1, 1000),
@@ -160,13 +172,13 @@ test "retime: invalid bounds, speed, missing cuts and review threshold" {
     ] {
     let cue = rt_cue(bad.start, bad.end)
     assert_true(
-      retime([cue], [cut], 0).unwrap_err().contains("第 1 条字幕"),
+      retime([cue], [cut], min_ms=0).unwrap_err().contains("第 1 条字幕"),
     )
-    assert_true(retime([], [cut, bad], 0).unwrap_err().contains("第 2 段"))
+    assert_true(retime([], [cut, bad], min_ms=0).unwrap_err().contains("第 2 段"))
   }
   for rate in [0, 249, 4001] {
     assert_true(
-      retime([], [rt_cut(0, 1, rate)], 0).unwrap_err().contains("速度"),
+      retime([], [rt_cut(0, 1, rate)], min_ms=0).unwrap_err().contains("速度"),
     )
   }
 }
@@ -178,26 +190,27 @@ test "retime: text and VTT settings share the repeated UTF-16 budget" {
     end: 10,
     text: "🌊".repeat(9999),
     settings: "aa",
+    id: "",
   }
   let clips = Array::make(500, rt_cut(0, 10, 1000))
-  assert_eq(retime([cue], clips, 0).unwrap().pieces.length(), 500)
-  let longer = { ..cue, settings: "aaa", }
-  assert_true(retime([longer], clips, 0).unwrap_err().contains("10000000"))
+  assert_eq(retime([cue], clips, min_ms=0).unwrap().pieces.length(), 500)
+  let longer = { ..cue, settings: "aaa" }
+  assert_true(retime([longer], clips, min_ms=0).unwrap_err().contains("10000000"))
 }
 
 ///|
 test "retime: 50000 simultaneous cues in two cuts fit the output cap" {
   let cues = Array::make(50_000, rt_cue(0, 1))
   let cuts = Array::make(2, rt_cut(0, 1, 1000))
-  let plan = retime(cues, cuts, 0).unwrap()
+  let plan = retime(cues, cuts, min_ms=0).unwrap()
   assert_eq(plan.pieces.length(), 100_000)
   for i, p in plan.pieces {
     assert_eq(p.source, i % 50_000)
     assert_eq(p.clip, i / 50_000)
-    assert_eq(p.flags, ["overlap"])
+    assert_eq(p.flags, [Overlap])
   }
   cuts.push(rt_cut(0, 1, 1000))
-  assert_true(retime(cues, cuts, 0).unwrap_err().contains("100000"))
+  assert_true(retime(cues, cuts, min_ms=0).unwrap_err().contains("100000"))
 }
 
 ///|
@@ -213,7 +226,7 @@ test "retime: mixed timeline agrees with exhaustive fixed-tick reference" {
     let start = i * 37 % 59
     rt_cut(start, start + i * 29 % 13 + 1, rates[i % rates.length()])
   })
-  let actual = retime(cues, cuts, 3).unwrap()
+  let actual = retime(cues, cuts, min_ms=3).unwrap()
   let expected : Array[(Int32, Int32, Int32, Int32)] = []
   let mut now = 30
   for j, clip in cuts {
@@ -248,7 +261,7 @@ test "retime: mixed timeline agrees with exhaustive fixed-tick reference" {
         break
       }
     }
-    assert_eq(p.flags.contains("overlap"), overlap)
-    assert_eq(p.flags.contains("short"), p.cue.end - p.cue.start < 3)
+    assert_eq(p.flags.contains(Overlap), overlap)
+    assert_eq(p.flags.contains(Short), p.cue.end - p.cue.start < 3)
   }
 }

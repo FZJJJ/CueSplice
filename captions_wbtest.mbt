@@ -49,11 +49,11 @@ test "SRT handles BOM, CRLF, multiple lines, omitted indices, overlap and Unicod
   assert_eq(cues[0].text, "  <i>清晨🌄</i> \n2 < 3")
   assert_eq(cues[1].start, 1499)
   assert_eq(cues[1].end, 2000)
-  let rendered = render_captions(cues, "srt")
+  let rendered = render_captions(cues, Srt)
   assert_eq(
     rendered, "1\n00:00:00,000 --> 00:00:01,500\n  <i>清晨🌄</i> \n2 < 3\n\n2\n00:00:01,499 --> 00:00:02,000\n<b>Morning</b>\n\n",
   )
-  assert_eq(render_captions(parse_fixture(rendered), "srt"), rendered)
+  assert_eq(render_captions(parse_fixture(rendered), Srt), rendered)
 }
 
 ///|
@@ -63,14 +63,14 @@ test "WebVTT reads identifiers and comments, and exports positions only in VTT" 
   let cues = parse_fixture(source)
   assert_eq(cues.length(), 2)
   assert_eq(cues[0].settings, settings)
-  let vtt = render_captions(cues, "vtt")
+  let vtt = render_captions(cues, Vtt)
   assert_eq(
     vtt,
     "WEBVTT\n\n00:00:00.005 --> 00:00:01.500 \{settings}\n<u>今天</u>\n\n00:00:02.000 --> 01:00:00.000\nend\n\n",
   )
-  assert_eq(render_captions(parse_fixture(vtt), "vtt"), vtt)
+  assert_eq(render_captions(parse_fixture(vtt), Vtt), vtt)
   assert_eq(
-    render_captions(cues, "srt"),
+    render_captions(cues, Srt),
     "1\n00:00:00,005 --> 00:00:01,500\n<u>今天</u>\n\n2\n00:00:02,000 --> 01:00:00,000\nend\n\n",
   )
 }
@@ -143,6 +143,6 @@ test "The 50000th cue is accepted and round-trips, the next is rejected" {
   let cues = parse_fixture(data)
   assert_eq(cues.length(), 50000)
   assert_true(parse_captions(data + one) is Err(_))
-  let exported = render_captions(cues, "srt")
+  let exported = render_captions(cues, Srt)
   assert_eq(parse_fixture(exported).length(), 50000)
 }

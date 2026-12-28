@@ -15,10 +15,9 @@ fn cmx_ms(tc : StringView) -> Int32? {
 }
 
 ///|
-/// Parse only a single-source straight-cut list. Source order is free,
-/// record intervals must touch. Validate every record interval before
-/// removing the sequence's starting timecode. Unknown directives fail closed.
-fn parse_cmx(source : String) -> Result[Array[Clip], String] {
+/// Parse a single-source 25 fps non-drop-frame CMX 3600 straight-cut EDL.
+/// Source order is free, record intervals must touch. Unknown directives fail closed.
+pub fn parse_cmx(source : String) -> Result[Array[Clip], String] {
   if source.length() > 262144 {
     return Err("EDL 超过 256 Ki 个字符")
   }

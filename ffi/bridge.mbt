@@ -6,21 +6,21 @@ fn failure(message : String) -> String {
 }
 
 ///|
-fn source_data(data : String) -> Result[Array[Cue], String] {
+fn source_data(data : String) -> Result[Array[@core.Cue], String] {
   if data.length() > 5242880 {
     return Err("原字幕过大，请拆分为 5 MB 内的文件")
   }
   if data.contains_char('\u{0}') {
     return Err("请转存为 UTF-8 字幕后再试")
   }
-  parse_captions(data)
+  @core.parse_captions(data)
 }
 
 ///|
 /// Human-friendly timestamps at the interface, integers everywhere inside.
 #export_name("parseClock")
 pub fn parse_clock(value : String) -> Int32 {
-  match read_time(value) {
+  match @core.parse_clock(value) {
     Ok(n) => n
     Err(_) => -1
   }
@@ -52,7 +52,7 @@ pub fn compact_edits(source : String, gap : Int32, pad : Int32) -> String {
     Ok(list) => list
     Err(msg) => return failure(msg)
   }
-  let cuts = match compact(cues, gap, pad) {
+  let cuts = match @core.compact(cues, gap_ms=gap, pad_ms=pad) {
     Ok(list) => list
     Err(msg) => return failure(msg)
   }
@@ -70,10 +70,11 @@ pub fn conform(
   threshold : Int32,
   format : String,
 ) -> String {
-  if format != "srt" && format != "vtt" {
-    return failure("导出格式须为 srt 或 vtt")
+  let fmt = match @core.CaptionFormat::parse(format) {
+    Ok(v) => v
+    Err(msg) => return failure(msg)
   }
-  let clips = match parse_edits(edits) {
+  let clips = match @core.parse_edits(edits) {
     Ok(list) => list
     Err(msg) => return failure(msg)
   }
@@ -81,40 +82,64 @@ pub fn conform(
     Ok(list) => list
     Err(msg) => return failure(msg)
   }
-  let plan = match retime(cues, clips, threshold) {
+  let plan = match @core.retime(cues, clips, min_ms=threshold) {
     Ok(value) => value
     Err(msg) => return failure(msg)
   }
-  let used = Array::make(cues.length(), 0)
-  let dropped : Array[Int32] = []
-  let mut review = 0
-  let mut repeated = 0
-  for piece in plan.pieces {
-    used[piece.source] += 1
-    if !piece.flags.is_empty() {
-      review += 1
-    }
-  }
-  for i, count in used {
-    if count == 0 {
-      dropped.push(i)
-    }
-    if count > 1 {
-      repeated += 1
-    }
-  }
-  let subtitle = render_captions(plan.pieces.map(p => p.cue), format)
+  let summary = plan.summary(cues.length())
+  let subtitle = @core.render_captions(plan.pieces.map(p => p.cue), fmt)
   let reply : Json = {
     "ok": true,
     "version": 1,
-    "format": @json.to_json(format),
+    "format": @json.to_json(fmt),
     "threshold": @json.to_json(threshold),
     "clips": @json.to_json(clips),
     "plan": @json.to_json(plan),
-    "dropped": @json.to_json(dropped),
-    "repeated": @json.to_json(repeated),
-    "review": @json.to_json(review),
+    "dropped": @json.to_json(summary.dropped),
+    "repeated": @json.to_json(summary.repeated),
+    "review": @json.to_json(summary.review),
     "subtitle": @json.to_json(subtitle),
+  }
+  reply.stringify()
+}
+
+///|
+#export_name("correct")
+pub fn correct(
+  source : String,
+  edits : String,
+  format : String,
+  patches : String,
+) -> String {
+  let fmt = match @core.CaptionFormat::parse(format) {
+    Ok(v) => v
+    Err(_) => return failure("未知字幕格式")
+  }
+  if patches.length() > 10485760 {
+    return failure("修订内容过多，请拆分项目")
+  }
+  let changes : Array[(Int32, String)] = @json.from_json(@json.parse(patches)) catch {
+    _ => return failure("修订数据格式不正确")
+  }
+  let cues = match source_data(source) {
+    Ok(xs) => xs
+    Err(e) => return failure(e)
+  }
+  let clips = match @core.parse_edits(edits) {
+    Ok(xs) => xs
+    Err(e) => return failure(e)
+  }
+  let plan = match @core.retime(cues, clips, min_ms=0) {
+    Ok(value) => value
+    Err(e) => return failure(e)
+  }
+  let out = match @core.apply_corrections(plan, changes) {
+    Ok(xs) => xs
+    Err(e) => return failure(e)
+  }
+  let reply : Json = {
+    "ok": true,
+    "subtitle": @json.to_json(@core.render_captions(out, fmt)),
   }
   reply.stringify()
 }
