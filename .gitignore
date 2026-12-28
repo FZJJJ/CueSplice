@@ -7,3 +7,6 @@ target/
 node_modules/
 *.zip
 release/
+
+# Private competition checklist, separate from the public source archive
+docs/参赛指南.md
