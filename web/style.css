@@ -167,3 +167,5 @@ dialog .paneltop { justify-content:space-between }
   .fileicon svg { width:18px }
   #stats { font-size:11px }
 }
+
+#content #copyText {min-height:88px;font-family:inherit;font-size:15px}

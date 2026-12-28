@@ -23,6 +23,14 @@ for(const el of document.querySelectorAll('[data-icon]')) {
 let src, info, nameOfFile, state, format, sourceLength, total, activeAt;
 let time=0, playing=false, previousTick, raf, onlyIssues=false, toastTimer, dragFrom;
 const past=[], future=[];
+let corrections=new Map();
+const sheetState=()=>({sheet:tsv(state.clips),corrections});
+const patches=map=>JSON.stringify([...map].sort((a,b)=>a[0]-b[0]));
+function corrected(type, map=corrections) {
+  return checked(CueSplice.correct(src,tsv(state.clips),type,patches(map))).subtitle;
+}
+const contentAt=i=>corrections.get(i)??state.plan.pieces[i].cue.text;
+
 const labels={left:'截头',right:'截尾',short:'过短',overlap:'重叠'};
 const describe=flags=>flags.map(f=>labels[f]).join(' · ');
 const tsv=clips=>clips.map(c=>[clock(c.start),clock(c.end),c.rate/1000].join('\t')).join('\n')+'\n';
@@ -69,17 +77,20 @@ function demo() { load(bakery.source,'凌晨四点的面包店.srt',bakery.edits
 function change(sheet,focus=0) {
   const out=checked(CueSplice.conform(src,sheet,750,format));
   if(tsv(out.clips)===tsv(state.clips)) return;
-  past.push(tsv(state.clips)); if(past.length>60) past.shift();
+  past.push(sheetState()); if(past.length>60) past.shift();
   future.length=0;
+  if(corrections.size) tell('已重新剪辑，旧版文字修订可随撤销恢复。');
   refresh(out,focus);
 }
 function historyStep(from,to) {
   if(!from.length) return;
-  const out=checked(CueSplice.conform(src,from.at(-1),750,format));
-  to.push(tsv(state.clips)); from.pop();
-  refresh(out,0);
+  const older=from.at(-1);
+  const out=checked(CueSplice.conform(src,older.sheet,750,format));
+  to.push(sheetState()); from.pop();
+  refresh(out,0,older.corrections);
 }
-function refresh(out,focus) {
+function refresh(out,focus,revision=new Map()) {
+  corrections=revision;
   stop(); state=out;
   sourceLength=Math.max(info.duration,...state.clips.map(c=>c.end));
   total=state.plan.boundaries.at(-1);
@@ -111,7 +122,7 @@ function seek(ms) {
   $('originalCursor').style.left=sourceTime/sourceLength*100+'%';
   $('scrub').value=time; $('scrub').style.setProperty('--pc',x+'%');
   const active=activeAt(time);
-  const text=active.map(j=>state.plan.pieces[j].cue.text.replace(/<\/?[biu]>/gi,'')).join('\n') || (time===total?'预览结束':'· · ·');
+  const text=active.map(j=>contentAt(j).replace(/<\/?[biu]>/gi,'')).join('\n') || (time===total?'预览结束':'· · ·');
   if($('preview').textContent!==text) $('preview').textContent=text;
   const row=$('cuts').children[i];
   if(row&&!row.classList.contains('active')) {
@@ -216,7 +227,7 @@ function renderResults() {
       btn.className='result';btn.dataset.row=idx; btn.id='cue'+idx;
       btn.style.setProperty('--c',color(p.clip));
       btn.innerHTML='<span class="at">'+clock(p.cue.start)+'</span><span class="text"></span><span class="'+(p.flags.length?'warn':'ok')+'">'+(describe(p.flags)||'正常')+'</span>';
-      btn.children[1].textContent=p.cue.text;
+      btn.children[1].textContent=(corrections.has(idx)?'✎ ':'')+contentAt(idx);
       btn.onclick=()=>detail(idx);
       area.append(btn);count++;
     }
@@ -234,10 +245,18 @@ function detail(id) {
   seek(cue.start);
   const notes={left:'剪掉了句首，请核对文字起点。',right:'剪掉了句尾，请核对未说完的文字。',short:'显示不足 750 毫秒，可能读不完。',overlap:'与另一条字幕重叠，请确认是否为多人对白。'};
   dialog('成片第 '+(id+1)+' 条 · 片段 '+two(clip+1),
-    `<pre id="copyText"></pre><p>原片第 ${source+1} 条　${clock(original.start)} → ${clock(original.end)}<br>成片第 ${id+1} 条　${clock(cue.start)} → ${clock(cue.end)}</p>
+    `<label>成片文字（仅本次出现）<textarea id="copyText"></textarea></label><p>原片第 ${source+1} 条　${clock(original.start)} → ${clock(original.end)}<br>成片第 ${id+1} 条　${clock(cue.start)} → ${clock(cue.end)}</p>
     <p class="warn">${flags.map(f=>notes[f]).join('<br>')||'未发现截断、过短或重叠。'}</p>`,
-    [['关闭',closeDialog],['从此处播放',()=>{closeDialog();togglePlay()}]]);
-  $('copyText').textContent=cue.text;
+    [['恢复原文',()=>{$('copyText').value=cue.text}],['播放',()=>{closeDialog();togglePlay()}],['保存文字',()=>{
+      const text=$('copyText').value, updated=new Map(corrections);
+      if(text===cue.text) updated.delete(id); else updated.set(id,text);
+      if(updated.size) corrected(format,updated);
+      corrections=updated;
+      const row=$('cue'+id);
+      if(row) row.children[1].textContent=(updated.has(id)?'✎ ':'')+contentAt(id);
+      seek(cue.start); closeDialog();tell('文字已更新，时间检查标记保留。');
+    }]]);
+  $('copyText').value=contentAt(id);
 }
 function getFile(file,source) {
   const limit=source?5*1024*1024:256*1024;
@@ -303,27 +322,27 @@ function save(data,ext) {
 function report() {
   const span=({start,end})=>({start,end});
   const {clips,plan:{boundaries,pieces},review,threshold,repeated,dropped,version}=state;
-  save(JSON.stringify({version,threshold,review,dropped,repeated,clips,sources:info.cues.map(span),
+  save(JSON.stringify({version,format,corrected:[...corrections.keys()],threshold,review,dropped,repeated,clips,sources:info.cues.map(span),
     plan:{boundaries,pieces:pieces.map(p=>({...p,cue:span(p.cue)}))}},null,2),'json');
 }
 $('report').onclick=report;
 $('export').onclick=()=>{
   const count=state.plan.pieces.length;
-  dialog('导出成片字幕',`<p>${count} 条字幕，成片时长 ${clock(total)}。${state.review?'有 '+state.review+' 条待复核，导出将保留整句文字。':''}</p>
+  dialog('导出成片字幕',`<p>${count} 条字幕，成片时长 ${clock(total)}。${state.review?'有 '+state.review+' 条待复核。':''}${corrections.size?'已修订 '+corrections.size+' 条，修改只写入字幕文件。':''}</p>
     <label>字幕格式<select id="format"><option value="srt">SubRip (.srt)</option><option value="vtt">WebVTT (.vtt)</option></select></label>
     <p>导出会重排序号，略去原 ID、注释和标头说明。WebVTT 定位参数仅在 VTT 中保留。</p>
     <p>剪辑清单可再次导入。JSON 追溯报告仅含时间、索引与检查结果。</p>`,
     [['保存清单',()=>save(tsv(state.clips),'tsv')],['保存报告',report],['下载字幕',()=>{
       if(!count) throw Error('当前没有可导出的字幕，请调整剪辑范围');
       const type=$('format').value;
-      const result=type===format?state:checked(CueSplice.conform(src,tsv(state.clips),750,type));
-      save(result.subtitle,type);closeDialog();
+      const body=corrections.size?corrected(type):type===format?state.subtitle:checked(CueSplice.conform(src,tsv(state.clips),750,type)).subtitle;
+      save(body,type);closeDialog();
     }]]);
   $('format').value=format;
 };
 $('help').onclick=()=>dialog('使用说明',`<p><strong>1　导入原片字幕</strong><br>拖入 UTF-8 编码的 SRT 或 VTT，或粘贴原文。原片长度按最后一条字幕和最晚出点估算。</p>
 <p><strong>2　还原你的剪辑</strong><br>录入保留的原片区间和倍速。拖动编号调序，手机上点编号上移或下移。也可以整表粘贴。上轨显示素材，下轨按成片顺序排列；重复片段在上轨会叠放。</p>
-<p><strong>3　回放与复核</strong><br>按空格播放字幕，点色块定位。点字幕查看原片位置。过短指不足 750 毫秒，有截断时请核对原话。只生成字幕，不剪视频、不识别语音。</p>
+<p><strong>3　回放与复核</strong><br>按空格播放字幕，点色块定位。点字幕查看原片位置或修订成片文字。先剪再改字，改动剪辑会重置文字修订，可撤销剪辑恢复。过短指不足 750 毫秒，有截断时请核对原话。只生成字幕，不剪视频、不识别语音。</p>
 <p><strong>4　保存</strong><br>分别保存字幕和剪辑清单。页面只在内存中处理数据，刷新即清空。</p>`,
     [['载入示例',()=>$('loadDemo').click()],['知道了',closeDialog]]);
 document.ondragover=e=>{
