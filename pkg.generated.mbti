@@ -19,11 +19,13 @@ pub fn parse_captions(String) -> Result[Array[Cue], String]
 
 pub fn parse_clock(String) -> Result[Int32, String]
 
-pub fn parse_cmx(String) -> Result[Array[Clip], String]
+pub fn parse_cmx(String, fps? : CmxFps, origin? : String) -> Result[Array[Clip], String]
 
 pub fn parse_edits(String) -> Result[Array[Clip], String]
 
 pub fn render_captions(Array[Cue], CaptionFormat) -> String
+
+pub fn render_edits(Array[Clip]) -> String
 
 pub fn retime(Array[Cue], Array[Clip], min_ms? : Int32) -> Result[Plan, String]
 
@@ -45,6 +47,17 @@ pub(all) struct Clip {
   rate : Int32
 }
 pub fn Clip::new(Int32, Int32, rate? : Int32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CmxFps {
+  Fps24
+  Fps25
+  Fps30
+  Fps50
+  Fps60
+}
+pub fn CmxFps::frames_per_second(Self) -> Int32
+pub fn CmxFps::from_int(Int32) -> Result[Self, String]
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct Cue {

@@ -146,3 +146,25 @@ test "The 50000th cue is accepted and round-trips, the next is rejected" {
   let exported = render_captions(cues, Srt)
   assert_eq(parse_fixture(exported).length(), 50000)
 }
+
+///|
+test "WebVTT accepts Kind/Language metadata headers and preserves cue IDs" {
+  let yt_vtt = "WEBVTT\nKind: captions\nLanguage: zh-Hans\n\ncue-intro\n00:00.000 --> 00:02.000\n<笑声> 你好\n\n00:02.500 --> 00:04.000\nx<10 && y>5\n"
+  let cues = parse_fixture(yt_vtt)
+  assert_eq(cues.length(), 2)
+  assert_eq(cues[0].id, "cue-intro")
+  assert_eq(cues[0].text, "<笑声> 你好")
+  assert_eq(cues[1].id, "")
+  assert_eq(cues[1].text, "x<10 && y>5")
+  // Timestamp-mapping headers, voice/font tags, and inline word clocks still fail closed.
+  for
+    bad in [
+      "WEBVTT\nX-TIMESTAMP-MAP: LOCAL:00:00:00.000\n\n00:00.000 --> 00:01.000\nhi",
+      "WEBVTT\nKind: captions\nnot a header\n\n00:00.000 --> 00:01.000\nhi",
+      "WEBVTT\n\n00:00.000 --> 00:01.000\n<v Alice>Hi</v>",
+      "00:00:00,000 --> 00:00:01,000\n<font color=\"#fff\">Hi</font>",
+      "00:00:00,000 --> 00:00:01,000\n<!-- comment -->",
+    ] {
+    assert_true(parse_captions(bad) is Err(_), msg=bad[:])
+  }
+}

@@ -1,4 +1,12 @@
 ///|
+fn cmx_ms(tc : StringView, fps? : Int32 = 25) -> Int32? {
+  match cmx_frames(tc, fps) {
+    Some(frames) => Some(frames_to_ms(frames, fps))
+    None => None
+  }
+}
+
+///|
 const CMX_HEAD = "FCM: NON-DROP FRAME\n"
 
 ///|
@@ -105,4 +113,39 @@ test "CMX: 500 one-second repeats fit, 501 fail" {
     )
   }
   assert_true(parse_cmx(text.to_string()).unwrap_err().contains("500"))
+}
+
+///|
+test "CMX: supports 24/30/50/60 fps and non-zero source timecode origins" {
+  let edl24 =
+    #|TITLE: film24
+    #|FCM: NON-DROP FRAME
+    #|001 AX V C 01:00:00:00 01:00:00:12 01:00:00:00 01:00:00:12
+    #|002 AX V C 01:00:01:01 01:00:02:13 01:00:00:12 01:00:02:00
+    #|
+  let cuts24 = parse_cmx(edl24, fps=Fps24, origin="01:00:00:00").unwrap()
+  assert_eq(cuts24.map(c => (c.start, c.end, c.rate)), [
+    (0, 500, 1000),
+    (1042, 2542, 1000),
+  ])
+  // Source before declared origin must fail.
+  assert_true(
+    parse_cmx(edl24, fps=Fps24, origin="01:00:00:01").unwrap_err().contains(
+      "早于",
+    ),
+  )
+  // Frame 24 is valid at 30 fps (800ms) and rejected at 24 fps.
+  let edl30 = "FCM: NON-DROP FRAME\n001 AX V C 00:00:00:24 00:00:01:15 01:00:00:00 01:00:00:21\n"
+  assert_true(parse_cmx(edl30, fps=Fps24) is Err(_))
+  let cuts30 = parse_cmx(edl30, fps=Fps30).unwrap()
+  assert_eq(cuts30.map(c => (c.start, c.end)), [(800, 1500)])
+  // 60 fps exact half-up rounding at frame 59 (983ms) and max valid hour without overflow.
+  assert_eq(cmx_ms("00:00:00:59", fps=60), Some(983))
+  assert_eq(cmx_ms("23:59:59:59", fps=60), Some(86_399_983))
+  assert_eq(cmx_ms("00:00:00:60", fps=60), None)
+  // parse_edits accepts tagged multi-fps CMX headers with optional ORIGIN.
+  let tagged = "# CMX24 ORIGIN 01:00:00:00\r\n" + edl24
+  assert_eq(parse_edits(tagged).unwrap(), cuts24)
+  assert_true(parse_edits("# CMX29\n" + edl24) is Err(_))
+  assert_true(parse_edits("# CMX24 ORIGIN bad\n" + edl24) is Err(_))
 }

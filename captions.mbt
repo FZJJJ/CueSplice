@@ -214,8 +214,34 @@ fn caption_timing(
 }
 
 ///|
-/// Keep text inert. A word timestamp inside a WebVTT cue would need its
-/// own edit map, and CSS/voice annotations have no faithful SRT equivalent.
+fn is_ascii_letter(ch : Char) -> Bool {
+  (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
+}
+
+///|
+fn is_vtt_metadata_header(line : StringView) -> Bool {
+  if line.contains("-->") {
+    return false
+  }
+  guard line.split_once(":") is Some((key, _)) else { return false }
+  let name = key.trim()
+  if name.is_empty() {
+    return false
+  }
+  for ch in name {
+    guard is_ascii_letter(ch) || (ch >= '0' && ch <= '9') || ch == '-' else {
+      return false
+    }
+  }
+  // Reject timestamp-mapping headers which alter media timebase.
+  let lower = name.to_lower()
+  lower != "x-timestamp-map"
+}
+
+///|
+/// Keep text inert. Inline WebVTT timestamps, ASS overrides, and HTML/VTT
+/// markup tags (other than b/i/u) are rejected, while plain non-HTML
+/// angle-bracket text such as `<笑声>` or `x<10 && y>5` is preserved.
 fn caption_markup_supported(line : StringView) -> Bool {
   if line.contains("{\\") {
     return false
@@ -224,7 +250,7 @@ fn caption_markup_supported(line : StringView) -> Bool {
   ignore(parts.next())
   for part in parts {
     if part.before(">") is Some(tag) {
-      if tag.has_prefix(" ") || tag.has_prefix("\t") {
+      if tag.is_empty() || tag.has_prefix(" ") || tag.has_prefix("\t") {
         continue
       }
       match tag {
@@ -240,7 +266,20 @@ fn caption_markup_supported(line : StringView) -> Bool {
         | "/B"
         | "U"
         | "/U" => continue
-        _ => return false
+        _ => ()
+      }
+      match tag.get_char(0) {
+        Some(ch) if is_ascii_letter(ch) || ch == '!' || ch == '?' =>
+          return false
+        Some('/') =>
+          if tag.get_char(1) is Some(next) && is_ascii_letter(next) {
+            return false
+          }
+        Some(ch) if ch >= '0' && ch <= '9' =>
+          if tag.contains(":") {
+            return false
+          }
+        _ => ()
       }
     }
   }
@@ -281,11 +320,17 @@ pub fn parse_captions(source : String) -> Result[Array[Cue], String] {
         if line.contains("-->") {
           return Err("第 \{number} 行的 WEBVTT 标头不能包含 -->")
         }
-        if lines.next() is Some(next) {
+        // Allow harmless WebVTT metadata headers (e.g. YouTube Kind:/Language:)
+        // until the first blank line, while still rejecting X-TIMESTAMP-MAP.
+        for next in lines {
           number += 1
-          if !next.is_blank() {
+          let header_line = next.trim()
+          if header_line.is_empty() {
+            break
+          }
+          if !is_vtt_metadata_header(header_line) {
             return Err(
-              "第 \{number} 行应留空，暂不支持 WEBVTT 扩展标头或 X-TIMESTAMP-MAP",
+              "第 \{number} 行应留空或为标准元数据，暂不支持 X-TIMESTAMP-MAP 等扩展标头",
             )
           }
         }
@@ -316,8 +361,8 @@ pub fn parse_captions(source : String) -> Result[Array[Cue], String] {
         )
       }
     }
-    let timing = if line.contains("-->") {
-      line
+    let (cue_id, timing) = if line.contains("-->") {
+      ("", line)
     } else {
       if !is_vtt && !caption_digits(line) {
         return Err(
@@ -328,7 +373,8 @@ pub fn parse_captions(source : String) -> Result[Array[Cue], String] {
         return Err("第 \{number} 行标识符后缺少时间码")
       }
       number += 1
-      next.trim()
+      let id = if is_vtt { line.to_owned() } else { "" }
+      (id, next.trim())
     }
     let (start, end, settings) = match caption_timing(timing, is_vtt) {
       Err(reason) => return Err("第 \{number} 行\{reason}")
@@ -362,7 +408,7 @@ pub fn parse_captions(source : String) -> Result[Array[Cue], String] {
     if cues.length() >= 50000 {
       return Err("字幕数量超出 50000 条限制")
     }
-    cues.push(Cue::{ start, end, settings, text: text.to_string(), id: "" })
+    cues.push(Cue::{ start, end, settings, text: text.to_string(), id: cue_id })
   }
   if cues.is_empty() {
     return Err("未找到字幕，请导入 SRT 或 WebVTT 文件")

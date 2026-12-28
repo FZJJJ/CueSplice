@@ -152,3 +152,40 @@ pub fn Plan::summary(self : Plan, source_count : Int32) -> PlanSummary {
   { dropped, repeated, review }
 }
 
+///|
+/// Supported non-drop-frame integer frame rates for CMX 3600 EDL import.
+#derive(Eq, Debug)
+pub(all) enum CmxFps {
+  Fps24
+  Fps25
+  Fps30
+  Fps50
+  Fps60
+}
+
+///|
+/// Return the integer frames per second for a CMX frame-rate setting.
+pub fn CmxFps::frames_per_second(self : CmxFps) -> Int32 {
+  match self {
+    Fps24 => 24
+    Fps25 => 25
+    Fps30 => 30
+    Fps50 => 50
+    Fps60 => 60
+  }
+}
+
+///|
+/// Parse an explicit integer frame rate (24, 25, 30, 50, or 60).
+pub fn CmxFps::from_int(fps : Int32) -> Result[CmxFps, String] {
+  match fps {
+    24 => Ok(Fps24)
+    25 => Ok(Fps25)
+    30 => Ok(Fps30)
+    50 => Ok(Fps50)
+    60 => Ok(Fps60)
+    _ => Err("EDL 帧率仅支持 24、25、30、50 或 60 fps 非丢帧")
+  }
+}
+
+

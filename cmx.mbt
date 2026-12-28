@@ -1,7 +1,7 @@
 ///|
-/// The caller obtains an explicit 25 fps, zero-based source declaration.
-/// Read HH:MM:SS:FF as integer frames. No drop-frame or midnight rollover.
-fn cmx_ms(tc : StringView) -> Int32? {
+/// Parse HH:MM:SS:FF as exact integer frames for a non-drop-frame rate.
+/// Rejects drop-frame semicolons and midnight rollover (hours 00-23).
+fn cmx_frames(tc : StringView, fps : Int32) -> Int32? {
   guard tc.length() == 11 else { return None }
   guard tc.split(":").to_array() is [h, m, s, f] else { return None }
   guard h.length() == 2 && m.length() == 2 && s.length() == 2 && f.length() == 2 else {
@@ -10,19 +10,41 @@ fn cmx_ms(tc : StringView) -> Int32? {
   guard caption_number(h, 23) is Some(hours) else { return None }
   guard caption_number(m, 59) is Some(minutes) else { return None }
   guard caption_number(s, 59) is Some(seconds) else { return None }
-  guard caption_number(f, 24) is Some(frame) else { return None }
-  Some(((hours * 60 + minutes) * 60 + seconds) * 1000 + frame * 40)
+  guard caption_number(f, fps - 1) is Some(frame) else { return None }
+  Some(((hours * 60 + minutes) * 60 + seconds) * fps + frame)
 }
 
 ///|
-/// Parse a single-source 25 fps non-drop-frame CMX 3600 straight-cut EDL.
-/// Source order is free, record intervals must touch. Unknown directives fail closed.
-pub fn parse_cmx(source : String) -> Result[Array[Clip], String] {
+/// Convert a non-negative integer frame count to rounded milliseconds (half-up)
+/// without overflowing Int32 for any valid 24-hour timecode up to 60 fps.
+fn frames_to_ms(frames : Int32, fps : Int32) -> Int32 {
+  let whole_seconds = frames / fps
+  let rem_frames = frames % fps
+  whole_seconds * 1000 + (rem_frames * 1000 + fps / 2) / fps
+}
+
+///|
+/// Parse a single-source non-drop-frame CMX 3600 straight-cut EDL.
+/// The caller provides an explicit frame rate (default 25 fps) and optional
+/// source timecode origin (default "00:00:00:00"). Record continuity and
+/// clip durations are validated in exact frame units before conversion to ms.
+pub fn parse_cmx(
+  source : String,
+  fps? : CmxFps = Fps25,
+  origin? : String = "00:00:00:00",
+) -> Result[Array[Clip], String] {
   if source.length() > 262144 {
     return Err("EDL 超过 256 Ki 个字符")
   }
   if source.contains_char('\u{0000}') {
     return Err("EDL 含空字符，请使用 UTF-8 文本")
+  }
+  let fps_n = fps.frames_per_second()
+  let max_frame = (fps_n - 1).to_string().pad_start(2, '0')
+  guard cmx_frames(origin.trim(), fps_n) is Some(origin_f) else {
+    return Err(
+      "EDL 源起始时码格式无效，需为 HH:MM:SS:FF（帧号 00 至 \{max_frame}）",
+    )
   }
   let cuts : Array[Clip] = []
   let mut fcm = false
@@ -107,25 +129,30 @@ pub fn parse_cmx(source : String) -> Result[Array[Clip], String] {
       return Err("\{label} 不支持多个卷号")
     }
     let bad = Err(
-      "\{label} 需要 HH:MM:SS:FF 格式的非丢帧时间码，帧号范围 00 至 24",
+      "\{label} 需要 HH:MM:SS:FF 格式的非丢帧时间码，帧号范围 00 至 \{max_frame}",
     )
-    guard cmx_ms(a) is Some(start) else { return bad }
-    guard cmx_ms(b) is Some(end) else { return bad }
-    guard cmx_ms(c) is Some(record_in) else { return bad }
-    guard cmx_ms(d) is Some(record_out) else { return bad }
-    if start >= end || record_in >= record_out {
+    guard cmx_frames(a, fps_n) is Some(src_in_f) else { return bad }
+    guard cmx_frames(b, fps_n) is Some(src_out_f) else { return bad }
+    guard cmx_frames(c, fps_n) is Some(rec_in_f) else { return bad }
+    guard cmx_frames(d, fps_n) is Some(rec_out_f) else { return bad }
+    if src_in_f >= src_out_f || rec_in_f >= rec_out_f {
       return Err("\{label} 出点须晚于入点，不支持跨午夜")
     }
-    if end - start != record_out - record_in {
+    if src_in_f < origin_f {
+      return Err("\{label} 源入点早于设定的源素材起始时码")
+    }
+    if src_out_f - src_in_f != rec_out_f - rec_in_f {
       return Err("\{label} 源片与成片时长不同，不支持变速")
     }
-    if expected >= 0 && expected != record_in {
+    if expected >= 0 && expected != rec_in_f {
       return Err(
         "\{label} 成片时间须连续，不能有缺口、重叠或乱序",
       )
     }
-    cuts.push({ start, end, rate: 1000, })
-    expected = record_out
+    let start = frames_to_ms(src_in_f - origin_f, fps_n)
+    let end = frames_to_ms(src_out_f - origin_f, fps_n)
+    cuts.push({ start, end, rate: 1000 })
+    expected = rec_out_f
   }
   if cuts.is_empty() {
     return Err("EDL 中没有视频直切事件")

@@ -36,3 +36,11 @@ test "coverage merges nested captions before adding handles" {
   assert_true(compact(cues, gap_ms=300, pad_ms=150) is Err(_))
   assert_eq(cues[0].start, 4100)
 }
+
+///|
+test "parse_edits handles CR-only endings and round-trips through render_edits" {
+  let cuts = parse_edits("0 2.5 1.25\r5.125 9 0.5\r").unwrap()
+  assert_eq(cuts.length(), 2)
+  let tsv = render_edits(cuts)
+  assert_eq(parse_edits(tsv).unwrap(), cuts)
+}

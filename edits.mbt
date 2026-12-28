@@ -32,18 +32,68 @@ fn speed_value(value : StringView) -> Int32 {
 }
 
 ///|
+/// Parse an explicit CMX confirmation header such as `# CMX25` or
+/// `# CMX24 ORIGIN 01:00:00:00`. Returns None when the line is not a CMX header.
+fn parse_cmx_header(line : StringView) -> Result[(CmxFps, String)?, String] {
+  let trimmed = line.trim()
+  guard trimmed.strip_prefix("# CMX") is Some(rest) else { return Ok(None) }
+  let tokens = rest
+    .replace_all(old="\t", new=" ")
+    .split(" ")
+    .filter(f => !f.is_empty())
+    .to_array()
+  guard !tokens.is_empty() else {
+    return Err("EDL 确认头缺少帧率，请使用 # CMX24 / # CMX25 / # CMX30 / # CMX50 / # CMX60")
+  }
+  let fps = match tokens[0] {
+    "24" => Fps24
+    "25" => Fps25
+    "30" => Fps30
+    "50" => Fps50
+    "60" => Fps60
+    _ =>
+      return Err(
+        "EDL 帧率仅支持 24、25、30、50 或 60 fps（如 # CMX25）",
+      )
+  }
+  let origin = match tokens {
+    [_] => "00:00:00:00"
+    [_, keyword, tc] if keyword == "ORIGIN" => tc.to_owned()
+    _ =>
+      return Err(
+        "EDL 确认头格式应为 # CMX<帧率> 或 # CMX<帧率> ORIGIN HH:MM:SS:FF",
+      )
+  }
+  Ok(Some((fps, origin)))
+}
+
+///|
 /// Read source in/out and optional playback speed in destination order.
+/// Supports TSV edit lists and explicitly tagged CMX 3600 EDLs (`# CMX24`..`# CMX60`).
 /// Clips are deliberately not sorted or coalesced. Repetition is an edit.
 pub fn parse_edits(data : String) -> Result[Array[Clip], String] {
   if data.length() > 262144 {
     return Err("剪辑清单超过 256 Ki 个字符")
   }
-  let normalized = data.trim_start(chars="\u{feff}")
-  if normalized.split_once("\n") is Some((tag, body)) && tag.trim() == "# CMX25" {
-    return parse_cmx(body.to_owned())
+  let normalized = data
+    .trim_start(chars="\u{feff}")
+    .replace_all(old="\r\n", new="\n")
+    .replace_all(old="\r", new="\n")
+  if normalized.split_once("\n") is Some((tag, body)) {
+    match parse_cmx_header(tag) {
+      Err(msg) => return Err(msg)
+      Ok(Some((fps, origin))) => return parse_cmx(body.to_owned(), fps~, origin~)
+      Ok(None) => ()
+    }
+  } else {
+    match parse_cmx_header(normalized[:]) {
+      Err(msg) => return Err(msg)
+      Ok(Some(_)) => return Err("EDL 中没有视频直切事件")
+      Ok(None) => ()
+    }
   }
   let cuts : Array[Clip] = []
-  for row, raw in data.trim_start(chars="\u{feff}").split("\n").to_array() {
+  for row, raw in normalized.split("\n").to_array() {
     let line = raw.trim()
     if line.is_empty() || line.has_prefix("#") {
       continue
@@ -79,12 +129,35 @@ pub fn parse_edits(data : String) -> Result[Array[Clip], String] {
     if rate < 250 || rate > 4000 {
       return Err("\{label} 倍速须在 0.25 到 4 之间，最多三位小数")
     }
-    cuts.push({ start, end, rate, })
+    cuts.push({ start, end, rate })
   }
   if cuts.is_empty() {
     return Err("请至少保留一段剪辑")
   }
   Ok(cuts)
+}
+
+///|
+fn format_milli(n : Int32) -> String {
+  let whole = n / 1000
+  let frac = (n % 1000).to_string().pad_start(3, '0')
+  "\{whole}.\{frac}"
+}
+
+///|
+/// Serialize clips as a replayable millisecond-precision TSV edit sheet.
+pub fn render_edits(clips : Array[Clip]) -> String {
+  let out = StringBuilder()
+  out.write_string("# in\tout\tspeed\n")
+  for clip in clips {
+    out.write_string(format_milli(clip.start))
+    out.write_char('\t')
+    out.write_string(format_milli(clip.end))
+    out.write_char('\t')
+    out.write_string(format_milli(clip.rate))
+    out.write_char('\n')
+  }
+  out.to_string()
 }
 
 ///|
@@ -112,7 +185,7 @@ pub fn compact(
   let mut end = ordered[0].end
   for cue in ordered {
     if cue.start - end >= gap {
-      cuts.push({ start, end: end + pad, rate: 1000, })
+      cuts.push({ start, end: end + pad, rate: 1000 })
       if cuts.length() >= 500 {
         return Err("将生成超过 500 个片段，请增大空白阈值")
       }
@@ -121,6 +194,6 @@ pub fn compact(
     end = end.max(cue.end)
   }
   // The last caption gives the only known lower bound on media duration.
-  cuts.push({ start, end, rate: 1000, })
+  cuts.push({ start, end, rate: 1000 })
   Ok(cuts)
 }
