@@ -38,6 +38,10 @@ fn parse_edits(data : String) -> Result[Array[Clip], String] {
   if data.length() > 262144 {
     return Err("剪辑清单超过 256 Ki 个字符")
   }
+  let normalized = data.trim_start(chars="\u{feff}")
+  if normalized.split_once("\n") is Some((tag, body)) && tag.trim() == "# CMX25" {
+    return parse_cmx(body.to_owned())
+  }
   let cuts : Array[Clip] = []
   for row, raw in data.trim_start(chars="\u{feff}").split("\n").to_array() {
     let line = raw.trim()

@@ -271,14 +271,19 @@ function importDialog(isSource,file) {
   const header=isSource?'导入原片字幕':'编辑剪辑清单';
   dialog(header,(isSource?
     '<p>选择 UTF-8 编码的 SRT 或 WebVTT，也可以直接粘贴。载入后将替换当前字幕与剪辑清单。</p>':
-    '<p>每行依次填写原片入点、出点、倍速，用空格或 Tab 分隔。按行拼接，支持调序和重复。</p>')+
-    '<input type="file" aria-label="选择本地文件" id="upload" accept="'+(isSource?'.srt,.vtt,.txt':'.tsv,.txt')+'"><textarea id="paste" aria-label="输入内容" spellcheck="false"></textarea>',
+    '<p>每行依次填写原片入点、出点、倍速，用空格或 Tab 分隔。按行拼接，支持调序和重复。</p><label>清单格式<select id="sheetType"><option value="tsv">时间清单 · TSV</option><option value="edl">CMX 3600 · 确认原片从零起算，25 fps 单素材直切</option></select></label>')+
+    '<input type="file" aria-label="选择本地文件" id="upload" accept="'+(isSource?'.srt,.vtt,.txt':'.tsv,.edl,.txt')+'"><textarea id="paste" aria-label="输入内容" spellcheck="false"></textarea>',
     [['取消',closeDialog],[isSource?'载入字幕':'应用剪辑',()=>{
       if(reading) throw Error('文件读取中，请稍等');
       const text=$('paste').value;
       if(new Blob([text]).size>(isSource?5242880:262144)) throw Error('输入超过大小限制');
       if(isSource) load(text,fileName.startsWith('粘贴的')&&text.trimStart().startsWith('WEBVTT')?'粘贴的字幕.vtt':fileName);
-      else change(text);
+      else if($('sheetType').value==='edl') {
+        change('# CMX25\n'+text.replace(/^# CMX25[ \t]*\r?\n/,''));
+      } else {
+        if(/^# CMX25[ \t]*\r?\n/.test(text)||/^(TITLE:|FCM:)/m.test(text)) throw Error('请先选择 CMX 3600，确认 25 fps、单一素材且源时间码从零开始');
+        change(text);
+      }
       closeDialog();
     }]]);
   const editor=$('paste');
@@ -354,7 +359,7 @@ document.ondrop=e=>{
   if(!e.dataTransfer.files.length) return;
   e.preventDefault(); $('drop').hidden=true;
   if(!$('modal').open) {
-    const f=e.dataTransfer.files[0];importDialog(!/\.tsv$/i.test(f.name),f);
+    const f=e.dataTransfer.files[0];importDialog(!/\.(tsv|edl)$/i.test(f.name),f);
   }
 };
 demo();

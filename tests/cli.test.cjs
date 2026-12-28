@@ -142,3 +142,13 @@ test('no hard links on exFAT: reserve exclusively and roll back failed publicati
   assert.equal(JSON.parse(fs.readFileSync(f('existing'))).review, 2);
   assert.deepEqual(fs.readdirSync(f('.')).sort(), ['existing', 'fallback.cjs']);
 });
+test('25 fps single-source EDL requires explicit confirmation and converts to reusable cuts', t => {
+  const file = folder(t);
+  const edl = path.join(root, 'examples/short.edl');
+  const {stdout} = run([source, edl, '--save-edits', file('edits.tsv'), '--report', file('r')]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file('r'))).plan.boundaries, [0,4600,10200,12800]);
+  assert.equal(run([source, file('edits.tsv')]).stdout, stdout);
+  const body = fs.readFileSync(edl, 'utf8').split('\n').slice(1).join('\n');
+  fs.writeFileSync(file('unmarked.edl'),body);
+  run([source, file('unmarked.edl')], 1);
+});
