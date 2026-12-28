@@ -83,8 +83,21 @@ small { font:12px/1.4 var(--mono) }
 .num svg { color:#797b88 }
 .cut .ops { display:flex; justify-content:flex-end }
 .cut .ops button { width:30px; color:var(--muted) }
-.foot { margin-top:auto; padding:12px 18px; border-top:1px solid var(--line); justify-content:space-between; gap:4px }
+.foot { margin-top:auto; padding:12px 18px; border-top:1px solid var(--line); justify-content:space-between; gap:8px; flex-wrap:wrap }
 #stats { font-size:12px; color:var(--muted) }
+.foottools { display:inline-flex; align-items:center; gap:8px; margin-left:auto }
+.thresh { display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--muted); white-space:nowrap }
+.thresh input { width:62px; height:28px; padding:3px 6px; font:12px var(--mono); text-align:right; background:#121315; border:1px solid var(--light); border-radius:6px; color:var(--ink) }
+.mediastage { border-top:1px solid var(--line); background:#111216 }
+.mediabox { position:relative; display:flex; justify-content:center; align-items:center; background:#090a0d; max-height:220px; overflow:hidden }
+.mediabox video { display:block; max-width:100%; max-height:220px; width:auto; height:auto }
+.mediastage.audio .mediabox { display:none }
+.mediaoverlay { position:absolute; left:50%; bottom:12px; transform:translateX(-50%); max-width:88%; padding:4px 12px; border-radius:6px; background:#0a0b0fcc; color:#f7f7fa; font-size:14px; font-weight:500; text-align:center; white-space:pre-line; pointer-events:none; text-shadow:0 1px 2px #000 }
+.mediaoverlay:empty { display:none }
+.mediabar { display:flex; align-items:center; gap:8px; padding:7px 18px; font-size:12px; color:var(--muted) }
+.mediabar b { color:var(--ink); font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:45% }
+.mediadot { width:7px; height:7px; border-radius:50%; background:var(--accent); flex-shrink:0 }
+.mediastatus { color:var(--muted); font:11px var(--mono) }
 .toggle { border-radius:8px; background:#111216; padding:3px }
 .toggle button { height:26px; border:0; background:transparent; border-radius:6px; font-size:12px; color:var(--muted); padding:0 12px }
 .toggle [aria-pressed=true] { background:#35363d; color:white }
@@ -132,9 +145,12 @@ dialog .paneltop { justify-content:space-between }
   .brand { font-size:18px; gap:5px }
   .brand svg { width:27px }
   .sub,.local,.filebuttons #loadDemo,footer span:last-child,.pipe { display:none }
-  #help { font-size:0; gap:0; padding:0 7px }
-  #help svg { width:19px; height:19px }
+  #help,#mediaBtn { font-size:0; gap:0; padding:0 7px }
+  #help svg,#mediaBtn svg { width:19px; height:19px }
   button,button.primary { padding:0 10px; font-size:12px }
+  .thresh input { width:54px; height:26px }
+  .mediabox,.mediabox video { max-height:170px }
+  .mediabar { padding:6px 12px }
   .fileline { margin:15px 1px 12px }
   .filename { gap:6px }
   .filename b { font-size:15px }

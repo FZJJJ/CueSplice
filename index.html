@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; media-src blob:; base-uri 'none'; form-action 'none';">
   <title>CueSplice · 字幕重映射工作台</title>
   <link rel="stylesheet" href="web/style.css">
 </head>
@@ -22,6 +22,8 @@
     <div class="filename"><span class="fileicon" data-icon="sub"></span><b id="fileName"></b><span id="sampleTag" class="tag">示例</span></div>
     <div class="filebuttons">
       <button id="loadDemo" class="plain" data-icon="reset">载入示例</button>
+      <button id="mediaBtn" class="plain" data-icon="media" title="载入本地原片视频或音频以联动听声复核（不上传）">关联音视频</button>
+      <input type="file" id="mediaInput" accept="video/*,audio/*" hidden>
       <button id="sourceBtn" data-icon="upload">导入字幕</button>
     </div>
   </div>
@@ -33,6 +35,20 @@
     <div class="diagram">
       <div class="axislabels"><span>原片</span><span>成片</span></div>
       <div class="axis"><svg id="chart" role="img" aria-label="原片到成片的片段连线，点击色块可定位"></svg><div id="cursor"></div><div id="originalCursor"></div></div>
+    </div>
+    <div class="mediastage" id="mediaStage" hidden>
+      <div class="mediabox">
+        <video id="mediaEl" playsinline preload="metadata"></video>
+        <div class="mediaoverlay" id="mediaOverlay"></div>
+      </div>
+      <div class="mediabar">
+        <span class="mediadot"></span>
+        <b id="mediaName"></b>
+        <span class="mediastatus" id="mediaStatus">原片本地联动</span>
+        <span class="spacer"></span>
+        <button id="mediaMute" class="plain iconOnly" data-icon="volume" title="静音或取消静音"></button>
+        <button id="mediaClear" class="plain iconOnly" data-icon="close" title="移除本地音视频"></button>
+      </div>
     </div>
     <div class="transport">
       <button class="iconOnly" id="begin" title="回到开头" data-icon="begin"></button>
@@ -50,8 +66,8 @@
       <div class="paneltop">
         <h2>剪辑清单 <small id="count"></small></h2>
         <span class="spacer"></span>
-        <button class="plain iconOnly" id="undo" data-icon="undo" title="撤销剪辑"></button>
-        <button class="plain iconOnly" id="redo" data-icon="redo" title="重做剪辑"></button>
+        <button class="plain iconOnly" id="undo" data-icon="undo" title="撤销"></button>
+        <button class="plain iconOnly" id="redo" data-icon="redo" title="重做"></button>
         <span class="pipe"></span>
         <button class="plain" id="editList" data-icon="list">导入清单</button>
       </div>
@@ -72,7 +88,13 @@
       </div>
       <div class="result headings"><span>成片起点</span><span>字幕内容</span><span>检查结果</span></div>
       <div id="results"></div>
-      <div class="foot"><span id="stats"></span><button id="report" class="plain" data-icon="download">追溯报告</button></div>
+      <div class="foot">
+        <span id="stats"></span>
+        <span class="foottools">
+          <label class="thresh" title="成片时长低于该值标为过短，0 表示关闭">过短 &lt;<input id="minMs" type="number" min="0" max="359999999" step="50" value="750" aria-label="过短阈值（毫秒）">ms</label>
+          <button id="report" class="plain" data-icon="download">追溯报告</button>
+        </span>
+      </div>
     </section>
   </div>
   <footer><span>在浏览器内处理，刷新前请导出。</span><span>MoonBit &nbsp; / &nbsp; CueSplice 0.1</span></footer>
@@ -84,7 +106,7 @@
   <div class="foot" id="actions"></div>
 </dialog>
 <div id="toast" role="status" hidden></div>
-<div id="drop" hidden>松开以载入字幕或剪辑清单</div>
+<div id="drop" hidden>松开以载入字幕、剪辑清单或本地音视频</div>
 <script src="web/core.js"></script>
 <script src="web/sample.js"></script>
 <script src="web/timeline.js"></script>

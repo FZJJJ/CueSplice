@@ -151,4 +151,50 @@ test('25 fps single-source EDL requires explicit confirmation and converts to re
   const body = fs.readFileSync(edl, 'utf8').split('\n').slice(1).join('\n');
   fs.writeFileSync(file('unmarked.edl'),body);
   run([source, file('unmarked.edl')], 1);
+  // Explicit --cmx-fps imports unmarked EDL without editing the source file.
+  assert.equal(run([source, file('unmarked.edl'), '--cmx-fps', '25']).stdout, stdout);
+  // Conflicting --cmx-fps on an already tagged file or invalid options fail closed.
+  run([source, edl, '--cmx-fps', '25'], 1);
+  run([source, file('unmarked.edl'), '--cmx-fps', '29'], 1);
+  run([source, file('unmarked.edl'), '--cmx-origin', '01:00:00:00'], 1);
+  run([source, '--compact', '--cmx-fps', '24'], 1);
+});
+
+test('multi-fps CMX with source origin and YouTube WebVTT headers with cue IDs', t => {
+  const file = folder(t);
+  const vtt = [
+    'WEBVTT',
+    'Kind: captions',
+    'Language: zh-Hans',
+    '',
+    'intro-01',
+    '00:00.000 --> 00:02.000',
+    '<笑声> 早安',
+    '',
+    '00:03.000 --> 00:05.000',
+    'x<10 && y>5',
+    '',
+  ].join('\n');
+  const edl24 = [
+    'TITLE: reel24',
+    'FCM: NON-DROP FRAME',
+    '001 AX V C 01:00:00:00 01:00:02:00 01:00:00:00 01:00:02:00',
+    '002 AX V C 01:00:03:00 01:00:04:12 01:00:02:00 01:00:03:12',
+    '',
+  ].join('\n');
+  fs.writeFileSync(file('yt.vtt'), vtt);
+  fs.writeFileSync(file('cut24.edl'), edl24);
+  const rep = file('rep.json');
+  const { stdout } = run([
+    file('yt.vtt'), file('cut24.edl'),
+    '--cmx-fps', '24', '--cmx-origin', '01:00:00:00',
+    '--report', rep,
+  ]);
+  assert.match(stdout, /<笑声> 早安/);
+  assert.match(stdout, /00:00:02\.000 --> 00:00:03\.500/);
+  const data = JSON.parse(fs.readFileSync(rep, 'utf8'));
+  assert.deepEqual(data.corrected, []);
+  assert.equal(data.sources[0].id, 'intro-01');
+  assert.equal('id' in data.sources[1], false);
+  assert.deepEqual(data.plan.boundaries, [0, 2000, 3500]);
 });

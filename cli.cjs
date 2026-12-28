@@ -9,15 +9,18 @@ const { parseArgs, TextDecoder } = require('node:util');
 const HELP = `CueSplice · 按剪辑顺序重排 SRT / WebVTT 字幕
 
 node cli.cjs 输入.srt 清单.tsv [选项]
+node cli.cjs 输入.srt 剪辑.edl --cmx-fps 24 [--cmx-origin 01:00:00:00] [选项]
 node cli.cjs 输入.vtt --compact [--gap-ms 1200] [--pad-ms 150] [选项]
 
-  --format srt|vtt   输出格式，默认跟随输入
-  --min-ms 750       短字幕阈值，0 关闭短字幕标记
-  --report 路径      新建 JSON 复核报告
-  --save-edits 路径  新建可重用的 TSV 清单
-  --strict           有复核项时仍输出字幕，退出码为 2
-  --compact          根据字幕空白自动生成清单，不检测音频
-  -h, --help         显示用法
+  --format srt|vtt         输出格式，默认跟随输入
+  --min-ms 750             短字幕阈值，0 关闭短字幕标记
+  --cmx-fps 24|25|30|50|60 显式指定非丢帧 CMX 3600 EDL 帧率
+  --cmx-origin HH:MM:SS:FF 原素材起始时码偏移（需配合 --cmx-fps，默认 00:00:00:00）
+  --report 路径            新建 JSON 复核报告
+  --save-edits 路径        新建可重用的 TSV 清单
+  --strict                 有复核项时仍输出字幕，退出码为 2
+  --compact                根据字幕空白自动生成清单，不检测音频
+  -h, --help               显示用法
 
 字幕写入标准输出。报告与清单不能覆盖已有文件。详见 docs/CLI.md。
 `;
@@ -35,6 +38,8 @@ function options() {
       'min-ms': { type: 'string' },
       'gap-ms': { type: 'string' },
       'pad-ms': { type: 'string' },
+      'cmx-fps': { type: 'string' },
+      'cmx-origin': { type: 'string' },
     },
   });
   if (v.help) return null;
@@ -54,6 +59,18 @@ function options() {
   if (!v.compact && (v['gap-ms'] !== undefined || v['pad-ms'] !== undefined)) {
     throw new Error('--gap-ms 和 --pad-ms 仅用于 --compact');
   }
+  if (v.compact && (v['cmx-fps'] !== undefined || v['cmx-origin'] !== undefined)) {
+    throw new Error('--cmx-fps 和 --cmx-origin 不能与 --compact 同时使用');
+  }
+  if (v['cmx-origin'] !== undefined && v['cmx-fps'] === undefined) {
+    throw new Error('--cmx-origin 须配合 --cmx-fps 使用');
+  }
+  if (v['cmx-fps'] !== undefined && !['24', '25', '30', '50', '60'].includes(v['cmx-fps'])) {
+    throw new Error('--cmx-fps 仅支持 24、25、30、50 或 60');
+  }
+  if (v['cmx-origin'] !== undefined && !/^\d{2}:\d{2}:\d{2}:\d{2}$/.test(v['cmx-origin'])) {
+    throw new Error('--cmx-origin 须为 HH:MM:SS:FF 格式');
+  }
   const number = (name, fallback, max) => {
     const value = v[name];
     if (value === undefined) return fallback;
@@ -65,6 +82,7 @@ function options() {
   return {
     input: positionals[0], edits: positionals[1], compact: v.compact,
     format: v.format, strict: v.strict, report: v.report, save: v['save-edits'],
+    cmxFps: v['cmx-fps'], cmxOrigin: v['cmx-origin'],
     threshold: number('min-ms', 750, 359999999),
     gap: number('gap-ms', 1200, 60000), pad: number('pad-ms', 150, 30000),
   };
@@ -109,12 +127,13 @@ function toTSV(clips) {
 }
 
 function toReport(result, cues) {
-  // Record both time domains but keep caption text and file paths private.
+  // Record both time domains (and optional WebVTT cue IDs) while keeping caption text and file paths private.
   const time = ({ start, end }) => ({ start, end });
+  const sourceSpan = ({ start, end, id }) => (id ? { start, end, id } : { start, end });
   const { version, format, threshold, clips, dropped, repeated, review, plan } = result;
   return JSON.stringify({
-    version, format, threshold, clips, dropped, repeated, review,
-    sources: cues.map(time),
+    version, format, corrected: [], threshold, clips, dropped, repeated, review,
+    sources: cues.map(sourceSpan),
     plan: {
       boundaries: plan.boundaries,
       pieces: plan.pieces.map(({ source, clip, cue, flags }) =>
@@ -184,9 +203,22 @@ function main() {
   const core = require('./web/core.js');
   const source = readText(opt.input, '输入字幕', 5 * 1024 * 1024);
   const format = opt.format ?? (/^\s*WEBVTT(?:[ \t\r\n]|$)/.test(source) ? 'vtt' : 'srt');
-  const edits = opt.compact
-    ? toTSV(decode(core.compactEdits(source, opt.gap, opt.pad)).clips)
-    : readText(opt.edits, '剪辑清单', 256 * 1024);
+  let edits;
+  if (opt.compact) {
+    edits = toTSV(decode(core.compactEdits(source, opt.gap, opt.pad)).clips);
+  } else {
+    edits = readText(opt.edits, '剪辑清单', 256 * 1024);
+    if (opt.cmxFps) {
+      const clean = edits.replace(/^\uFEFF/, '');
+      if (/^[ \t]*# CMX/.test(clean)) {
+        throw new Error('EDL 文件已含 # CMX 确认头，请勿同时指定 --cmx-fps');
+      }
+      const head = opt.cmxOrigin
+        ? `# CMX${opt.cmxFps} ORIGIN ${opt.cmxOrigin}\n`
+        : `# CMX${opt.cmxFps}\n`;
+      edits = head + clean;
+    }
+  }
   const result = decode(core.conform(source, edits, opt.threshold, format));
   const files = [];
   if (opt.report) files.push([opt.report, toReport(result, decode(core.inspectSource(source)).cues)]);

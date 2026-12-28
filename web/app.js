@@ -3,6 +3,9 @@ const $=id=>document.getElementById(id);
 const paths={
   help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 5 2l-2 2v1M12 17h.01',
   sub:'M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2M6 12h3m4 0h5M6 16h7m3 0h2',
+  media:'M3 7q0-2 2-2h10q2 0 2 2v10q0 2-2 2H5q-2 0-2-2ZM17 10l4-2.5v9L17 14',
+  volume:'M11 5 6 9H3v6h3l5 4ZM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13',
+  muted:'M11 5 6 9H3v6h3l5 4ZM22 9l-6 6M16 9l6 6',
   upload:'M3 15v5h18v-5M12 3v12m-5-7 5-5 5 5',download:'M3 15v5h18v-5M12 3v12m-5-5 5 5 5-5',
   reset:'M3 4v6h6M3 10a9 9 0 1 1 1 7',flow:'M2 4h12M18 4h4M2 20h5m4 0h11M6 7c0 6 12 4 12 10m0-10c0 6-12 4-12 10',
   arrow:'M3 12h18m-6-6 6 6-6 6',prev:'M15 5l-7 7 7 7',next:'M9 5l7 7-7 7',begin:'M5 5v14M19 5 9 12l10 7Z',
@@ -22,14 +25,125 @@ for(const el of document.querySelectorAll('[data-icon]')) {
 }
 let src, info, nameOfFile, state, format, sourceLength, total, activeAt;
 let time=0, playing=false, previousTick, raf, onlyIssues=false, toastTimer, dragFrom;
+let minThreshold=750, mediaUrl=null, mediaClipIdx=-1, auditionStopAt=null, auditionTimer=null;
 const past=[], future=[];
 let corrections=new Map();
-const sheetState=()=>({sheet:tsv(state.clips),corrections});
+const sheetState=()=>({sheet:tsv(state.clips),corrections:new Map(corrections)});
 const patches=map=>JSON.stringify([...map].sort((a,b)=>a[0]-b[0]));
 function corrected(type, map=corrections) {
   return checked(CueSplice.correct(src,tsv(state.clips),type,patches(map))).subtitle;
 }
 const contentAt=i=>corrections.get(i)??state.plan.pieces[i].cue.text;
+const mediaEl=$('mediaEl');
+
+function clipSignatures(clips) {
+  const seen=new Map();
+  return clips.map(c=>{
+    const base=`${c.start}:${c.end}:${c.rate}`;
+    const n=seen.get(base)||0;
+    seen.set(base,n+1);
+    return `${base}#${n}`;
+  });
+}
+function migrateCorrections(oldState, newState, oldMap) {
+  if(!oldMap.size) return {map:new Map(),kept:0,lost:0};
+  const oldSigs=clipSignatures(oldState.clips), newSigs=clipSignatures(newState.clips);
+  const byKey=new Map();
+  for(const [idx,text] of oldMap) {
+    const piece=oldState.plan.pieces[idx];
+    if(!piece) continue;
+    byKey.set(`${oldSigs[piece.clip]}|${piece.source}`,text);
+  }
+  const next=new Map();
+  newState.plan.pieces.forEach((piece,idx)=>{
+    const key=`${newSigs[piece.clip]}|${piece.source}`;
+    if(byKey.has(key)) next.set(idx,byKey.get(key));
+  });
+  const kept=next.size, lost=oldMap.size-kept;
+  return {map:next,kept,lost};
+}
+
+function stopAudition() {
+  auditionStopAt=null;
+  clearInterval(auditionTimer); auditionTimer=null;
+  if(mediaUrl&&!playing&&!mediaEl.paused) mediaEl.pause();
+}
+function syncMedia(clipIdx, sourceTime, rate, shouldPlay) {
+  if(!mediaUrl||auditionStopAt!==null) return;
+  if(mediaEl.readyState<1) return;
+  const target=sourceTime/1000;
+  const dur=mediaEl.duration;
+  if(Number.isFinite(dur)&&target>=dur) {
+    if(!mediaEl.paused) mediaEl.pause();
+    $('mediaStatus').textContent=`超出媒体长度（${clock(Math.floor(dur*1000))}）`;
+    return;
+  }
+  const desiredRate=Math.max(0.25,Math.min(4,rate/1000));
+  if(Math.abs(mediaEl.playbackRate-desiredRate)>0.001) mediaEl.playbackRate=desiredRate;
+  const switched=clipIdx!==mediaClipIdx;
+  mediaClipIdx=clipIdx;
+  const drift=Math.abs(mediaEl.currentTime-target);
+  if(switched||!shouldPlay||drift>0.18) {
+    try { mediaEl.currentTime=target } catch {}
+  }
+  $('mediaStatus').textContent=`原片 ${clock(Math.round(sourceTime))} · ${desiredRate}×`;
+  if(shouldPlay&&mediaEl.paused) mediaEl.play().catch(()=>{});
+  if(!shouldPlay&&!mediaEl.paused) mediaEl.pause();
+}
+function attachMedia(file) {
+  stop(); stopAudition();
+  if(mediaUrl) URL.revokeObjectURL(mediaUrl);
+  mediaUrl=URL.createObjectURL(file);
+  mediaClipIdx=-1;
+  const isAudio=file.type.startsWith('audio/')||/\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(file.name);
+  $('mediaStage').classList.toggle('audio',isAudio);
+  $('mediaName').textContent=file.name;
+  $('mediaStatus').textContent='原片本地联动（不上传）';
+  mediaEl.src=mediaUrl;
+  mediaEl.load();
+  $('mediaStage').hidden=false;
+  tell('已本地关联音视频，可同步播放或在复核弹窗听原片切点。');
+}
+function clearMedia() {
+  stop(); stopAudition();
+  if(mediaUrl) { URL.revokeObjectURL(mediaUrl); mediaUrl=null; }
+  mediaEl.removeAttribute('src'); mediaEl.load();
+  $('mediaOverlay').textContent='';
+  $('mediaStage').hidden=true;
+  mediaClipIdx=-1;
+}
+function auditionRange(startMs, endMs) {
+  if(!mediaUrl) return;
+  stop(); stopAudition();
+  const s=Math.max(0,startMs)/1000, e=Math.max(s+0.05,endMs/1000);
+  mediaEl.playbackRate=1;
+  try { mediaEl.currentTime=s } catch {}
+  auditionStopAt=e;
+  mediaEl.play().catch(()=>tell('浏览器阻止了媒体播放，请再点一次。'));
+  $('mediaStatus').textContent=`试听原片 ${clock(startMs)} → ${clock(endMs)}`;
+  auditionTimer=setInterval(()=>{
+    if(auditionStopAt===null||mediaEl.paused||mediaEl.currentTime>=auditionStopAt) {
+      stopAudition();
+      if(mediaUrl) $('mediaStatus').textContent='原片本地联动';
+    }
+  },40);
+}
+mediaEl.onloadedmetadata=()=>{
+  if(!state) return;
+  if(Number.isFinite(mediaEl.duration)) $('mediaStatus').textContent=`原片长度 ${clock(Math.round(mediaEl.duration*1000))}`;
+  seek(time);
+};
+mediaEl.onerror=()=>{
+  if(mediaUrl) tell('当前浏览器无法解码该音视频格式，请尝试 MP4 / WebM / MP3 / WAV。');
+};
+$('mediaBtn').onclick=()=>$('mediaInput').click();
+$('mediaInput').onchange=e=>{ if(e.target.files[0]) attachMedia(e.target.files[0]); e.target.value=''; };
+$('mediaClear').onclick=clearMedia;
+$('mediaMute').onclick=()=>{
+  mediaEl.muted=!mediaEl.muted;
+  $('mediaMute').innerHTML=icon(mediaEl.muted?'muted':'volume');
+  $('mediaMute').setAttribute('aria-label',mediaEl.muted?'取消静音':'静音');
+};
 
 const labels={left:'截头',right:'截尾',short:'过短',overlap:'重叠'};
 const describe=flags=>flags.map(f=>labels[f]).join(' · ');
@@ -47,7 +161,7 @@ function tell(text) {
 }
 function attempt(fn) { try { fn() } catch(e) { tell(e.message) } }
 function dialog(title,html,buttons) {
-  stop();
+  stop(); stopAudition();
   $('dialogTitle').textContent=title;
   $('content').innerHTML=html; // Static markup and computed numbers only.
   $('error').hidden=true; $('actions').replaceChildren();
@@ -60,13 +174,15 @@ function dialog(title,html,buttons) {
   });
   if(!$('modal').open) $('modal').showModal();
 }
-function closeDialog() { $('modal').close() }
+function closeDialog() { stopAudition(); $('modal').close() }
 $('close').onclick=closeDialog;
+$('modal').addEventListener('close',stopAudition);
+
 function load(text,name,edits) {
   const data=checked(CueSplice.inspectSource(text));
   const nextFormat=text.trimStart().startsWith('WEBVTT')?'vtt':'srt';
   const sheet=edits || '0 '+clock(data.duration);
-  const out=checked(CueSplice.conform(text,sheet,750,nextFormat));
+  const out=checked(CueSplice.conform(text,sheet,minThreshold,nextFormat));
   src=text; info=data; nameOfFile=name; format=nextFormat;
   past.length=future.length=0; onlyIssues=false;
   $('sampleTag').hidden=!edits;
@@ -74,24 +190,46 @@ function load(text,name,edits) {
   refresh(out,0);
 }
 function demo() { load(bakery.source,'凌晨四点的面包店.srt',bakery.edits) }
-function change(sheet,focus=0) {
-  const out=checked(CueSplice.conform(src,sheet,750,format));
-  if(tsv(out.clips)===tsv(state.clips)) return;
-  past.push(sheetState()); if(past.length>60) past.shift();
+function pushHistory() {
+  past.push(sheetState());
+  if(past.length>60) past.shift();
   future.length=0;
-  if(corrections.size) tell('已重新剪辑，旧版文字修订可随撤销恢复。');
-  refresh(out,focus);
+}
+function change(sheet,focus=0) {
+  const out=checked(CueSplice.conform(src,sheet,minThreshold,format));
+  if(tsv(out.clips)===tsv(state.clips)) return;
+  pushHistory();
+  const {map,kept,lost}=migrateCorrections(state,out,corrections);
+  if(lost>0&&kept>0) tell(`已保留 ${kept} 条未变动片段的文字修订；${lost} 条已重置，可撤销恢复。`);
+  else if(lost>0) tell('已重新剪辑，旧版文字修订可随撤销恢复。');
+  else if(kept>0) tell(`已保留 ${kept} 条未变动片段的文字修订。`);
+  refresh(out,focus,map);
 }
 function historyStep(from,to) {
   if(!from.length) return;
   const older=from.at(-1);
-  const out=checked(CueSplice.conform(src,older.sheet,750,format));
+  const sameSheet=older.sheet===tsv(state.clips);
+  const savedTime=time;
+  const out=checked(CueSplice.conform(src,older.sheet,minThreshold,format));
   to.push(sheetState()); from.pop();
-  refresh(out,0,older.corrections);
+  refresh(out,0,new Map(older.corrections),sameSheet?savedTime:null);
 }
-function refresh(out,focus,revision=new Map()) {
+function updateThreshold(val) {
+  if(!/^\d+$/.test(val)||+val>359999999) {
+    $('minMs').value=String(minThreshold);
+    throw Error('过短阈值须为 0 至 359999999 之间的整数毫秒');
+  }
+  const next=+val;
+  if(next===minThreshold) return;
+  minThreshold=next;
+  const out=checked(CueSplice.conform(src,tsv(state.clips),minThreshold,format));
+  refresh(out,0,new Map(corrections),time);
+}
+$('minMs').onchange=e=>attempt(()=>updateThreshold(e.target.value.trim()));
+
+function refresh(out,focus,revision=new Map(),keepTime=null) {
   corrections=revision;
-  stop(); state=out;
+  stop(); stopAudition(); state=out; mediaClipIdx=-1;
   sourceLength=Math.max(info.duration,...state.clips.map(c=>c.end));
   total=state.plan.boundaries.at(-1);
   activeAt=indexCues(state.plan.pieces);
@@ -107,9 +245,11 @@ function refresh(out,focus,revision=new Map()) {
   $('undo').disabled=!past.length; $('redo').disabled=!future.length;
   $('add').disabled=state.clips.length>=500;
   renderCuts(); renderResults(); drawTimeline($('chart'),state,sourceLength);
-  seek(state.plan.boundaries[Math.min(focus,state.clips.length-1)]);
-  const row=$('cuts').children[focus];
-  if(row) $('cuts').scrollTop=Math.max(0,row.offsetTop-$('cuts').children[0].offsetTop-155);
+  seek(keepTime!==null?keepTime:state.plan.boundaries[Math.min(focus,state.clips.length-1)]);
+  if(keepTime===null) {
+    const row=$('cuts').children[focus];
+    if(row) $('cuts').scrollTop=Math.max(0,row.offsetTop-$('cuts').children[0].offsetTop-155);
+  }
 }
 function seek(ms) {
   time=Math.max(0,Math.min(Math.floor(ms),total));
@@ -122,8 +262,11 @@ function seek(ms) {
   $('originalCursor').style.left=sourceTime/sourceLength*100+'%';
   $('scrub').value=time; $('scrub').style.setProperty('--pc',x+'%');
   const active=activeAt(time);
-  const text=active.map(j=>contentAt(j).replace(/<\/?[biu]>/gi,'')).join('\n') || (time===total?'预览结束':'· · ·');
+  const plain=active.map(j=>contentAt(j).replace(/<\/?[biu]>/gi,'')).join('\n');
+  const text=plain || (time===total?'预览结束':'· · ·');
   if($('preview').textContent!==text) $('preview').textContent=text;
+  if(mediaUrl&&$('mediaOverlay').textContent!==plain) $('mediaOverlay').textContent=plain;
+  syncMedia(i,sourceTime,cut.rate,playing);
   const row=$('cuts').children[i];
   if(row&&!row.classList.contains('active')) {
     $('cuts').querySelector('.active')?.classList.remove('active');row.classList.add('active');
@@ -133,14 +276,17 @@ function seek(ms) {
 }
 function stop() {
   cancelAnimationFrame(raf); playing=false;
+  if(mediaUrl&&auditionStopAt===null&&!mediaEl.paused) mediaEl.pause();
   $('play').innerHTML=icon('play'); $('play').setAttribute('aria-label','播放字幕预览');
 }
 function togglePlay() {
   if(playing) return stop();
   if(!total) return;
+  stopAudition();
   if(time>=total) seek(0);
   playing=true; previousTick=performance.now()-time;
   $('play').innerHTML=icon('pause'); $('play').setAttribute('aria-label','暂停');
+  seek(time);
   const tick=now=>{seek(now-previousTick); if(time>=total) stop(); else raf=requestAnimationFrame(tick)};
   raf=requestAnimationFrame(tick);
 }
@@ -153,7 +299,7 @@ $('chart').onclick=e=>{
   stop();
   const i=e.target.closest('[data-seg]')?.dataset.seg;
   const rect=$('chart').getBoundingClientRect();
-  if(e.clientY-rect.top>123) seek(Math.round((e.clientX-rect.left)/rect.width*total));
+  if((e.clientY-rect.top)/Math.max(1,rect.height)>0.64) seek(Math.round((e.clientX-rect.left)/rect.width*total));
   else if(i!=null) seek(state.plan.boundaries[i]);
 };
 $('undo').onclick=()=>historyStep(past,future);
@@ -177,7 +323,7 @@ function renderCuts() {
     <input aria-label="片段 ${i+1} 入点" value="${clock(c.start)}">
     <input aria-label="片段 ${i+1} 出点" value="${clock(c.end)}">
     <span class="speed"><input inputmode="decimal" aria-label="片段 ${i+1} 倍速" value="${c.rate/1000}"></span>
-    <span class="ops"><button class="plain iconOnly" title="复制片段">${icon('copy')}</button><button class="plain iconOnly" title="移除片段" ${state.clips.length===1?'disabled':''}>${icon('trash')}</button></span></div>`).join('');
+    <span class="ops"><button class="plain iconOnly" title="复制片段" aria-label="复制片段 ${i+1}">${icon('copy')}</button><button class="plain iconOnly" title="移除片段" aria-label="移除片段 ${i+1}" ${state.clips.length===1?'disabled':''}>${icon('trash')}</button></span></div>`).join('');
   Array.from(area.children).forEach((row,i)=>{
     const [handle,copy,del]=row.querySelectorAll('button');
     handle.onclick=()=>{
@@ -204,6 +350,8 @@ function renderCuts() {
         const values=Array.from(row.querySelectorAll('input')).map(el=>el.value.trim());
         try {
           if(values.some(v=>!v||/\s|#/.test(v))) throw Error('请在每格输入一个有效值');
+          if(CueSplice.parseClock(values[0])<0) throw Error('入点格式有误，请填写秒数或时分秒');
+          if(CueSplice.parseClock(values[1])<0) throw Error('出点格式有误，请填写秒数或时分秒');
           const sheet=tsv(state.clips).trim().split('\n');
           sheet[i]=values.join('\t');change(sheet.join('\n'),i);
         } catch(e) { tell(e.message) }
@@ -241,21 +389,37 @@ function renderResults() {
 $('issues').onclick=()=>{onlyIssues=true;renderResults();seek(time)};
 $('all').onclick=()=>{onlyIssues=false;renderResults();seek(time)};
 function detail(id) {
-  const {source,clip,cue,flags}=state.plan.pieces[id], original=info.cues[source];
+  const {source,clip,cue,flags}=state.plan.pieces[id], original=info.cues[source], cut=state.clips[clip];
   seek(cue.start);
-  const notes={left:'剪掉了句首，请核对文字起点。',right:'剪掉了句尾，请核对未说完的文字。',short:'显示不足 750 毫秒，可能读不完。',overlap:'与另一条字幕重叠，请确认是否为多人对白。'};
+  const notes={
+    left:'剪掉了句首，请核对文字起点。',
+    right:'剪掉了句尾，请核对未说完的文字。',
+    short:`显示不足 ${minThreshold} 毫秒，可能读不完。`,
+    overlap:'与另一条字幕重叠，请确认是否为多人对白。',
+  };
+  const buttons=[['恢复原文',()=>{$('copyText').value=cue.text}]];
+  if(mediaUrl) {
+    const lo=Math.max(original.start,cut.start), hi=Math.min(original.end,cut.end);
+    buttons.push(['听原片此段',()=>auditionRange(lo,hi)]);
+  }
+  buttons.push(['播放',()=>{closeDialog();togglePlay()}]);
+  buttons.push(['保存文字',()=>{
+    const text=$('copyText').value, prevText=contentAt(id);
+    if(text===prevText) { closeDialog(); return; }
+    const updated=new Map(corrections);
+    if(text===cue.text) updated.delete(id); else updated.set(id,text);
+    if(updated.size) corrected(format,updated);
+    pushHistory();
+    corrections=updated;
+    $('undo').disabled=!past.length; $('redo').disabled=!future.length;
+    const row=$('cue'+id);
+    if(row) row.children[1].textContent=(updated.has(id)?'✎ ':'')+contentAt(id);
+    seek(cue.start); closeDialog();tell('文字已更新，可用撤销恢复。');
+  }]);
   dialog('成片第 '+(id+1)+' 条 · 片段 '+two(clip+1),
     `<label>成片文字（仅本次出现）<textarea id="copyText"></textarea></label><p>原片第 ${source+1} 条　${clock(original.start)} → ${clock(original.end)}<br>成片第 ${id+1} 条　${clock(cue.start)} → ${clock(cue.end)}</p>
     <p class="warn">${flags.map(f=>notes[f]).join('<br>')||'未发现截断、过短或重叠。'}</p>`,
-    [['恢复原文',()=>{$('copyText').value=cue.text}],['播放',()=>{closeDialog();togglePlay()}],['保存文字',()=>{
-      const text=$('copyText').value, updated=new Map(corrections);
-      if(text===cue.text) updated.delete(id); else updated.set(id,text);
-      if(updated.size) corrected(format,updated);
-      corrections=updated;
-      const row=$('cue'+id);
-      if(row) row.children[1].textContent=(updated.has(id)?'✎ ':'')+contentAt(id);
-      seek(cue.start); closeDialog();tell('文字已更新，时间检查标记保留。');
-    }]]);
+    buttons);
   $('copyText').value=contentAt(id);
 }
 function getFile(file,source) {
@@ -271,7 +435,7 @@ function importDialog(isSource,file) {
   const header=isSource?'导入原片字幕':'编辑剪辑清单';
   dialog(header,(isSource?
     '<p>选择 UTF-8 编码的 SRT 或 WebVTT，也可以直接粘贴。载入后将替换当前字幕与剪辑清单。</p>':
-    '<p>每行依次填写原片入点、出点、倍速，用空格或 Tab 分隔。按行拼接，支持调序和重复。</p><label>清单格式<select id="sheetType"><option value="tsv">时间清单 · TSV</option><option value="edl">CMX 3600 · 确认原片从零起算，25 fps 单素材直切</option></select></label>')+
+    '<p>每行依次填写原片入点、出点、倍速，用空格或 Tab 分隔。按行拼接，支持调序和重复。</p><label>清单格式<select id="sheetType"><option value="tsv">时间清单 · TSV</option><option value="edl">CMX 3600 · 单素材非丢帧直切 EDL</option></select></label><div id="edlOpts" class="inline" hidden><label>EDL 帧率<select id="edlFps"><option value="24">24 fps</option><option value="25" selected>25 fps (PAL)</option><option value="30">30 fps</option><option value="50">50 fps</option><option value="60">60 fps</option></select></label><label>源素材起始时码<input id="edlOrigin" value="00:00:00:00" placeholder="00:00:00:00"></label></div>')+
     '<input type="file" aria-label="选择本地文件" id="upload" accept="'+(isSource?'.srt,.vtt,.txt':'.tsv,.edl,.txt')+'"><textarea id="paste" aria-label="输入内容" spellcheck="false"></textarea>',
     [['取消',closeDialog],[isSource?'载入字幕':'应用剪辑',()=>{
       if(reading) throw Error('文件读取中，请稍等');
@@ -279,16 +443,24 @@ function importDialog(isSource,file) {
       if(new Blob([text]).size>(isSource?5242880:262144)) throw Error('输入超过大小限制');
       if(isSource) load(text,fileName.startsWith('粘贴的')&&text.trimStart().startsWith('WEBVTT')?'粘贴的字幕.vtt':fileName);
       else if($('sheetType').value==='edl') {
-        change('# CMX25\n'+text.replace(/^# CMX25[ \t]*\r?\n/,''));
+        const clean=text.replace(/^\uFEFF/,'').replace(/^[ \t]*# CMX[^\r\n]*\r?\n/,'');
+        const fps=$('edlFps').value, origin=$('edlOrigin').value.trim()||'00:00:00:00';
+        const tag=origin==='00:00:00:00'?`# CMX${fps}`:`# CMX${fps} ORIGIN ${origin}`;
+        change(tag+'\n'+clean);
       } else {
-        if(/^# CMX25[ \t]*\r?\n/.test(text)||/^(TITLE:|FCM:)/m.test(text)) throw Error('请先选择 CMX 3600，确认 25 fps、单一素材且源时间码从零开始');
+        const clean=text.replace(/^\uFEFF/,'');
+        if(/^[ \t]*# CMX/.test(clean)||/^(TITLE:|FCM:)/m.test(clean)) throw Error('请先选择 CMX 3600，确认帧率、单一素材和源素材起始时码');
         change(text);
       }
       closeDialog();
     }]]);
   const editor=$('paste');
-  if(!isSource) editor.value=tsv(state.clips);
-  else editor.placeholder='1\n00:00:01,000 --> 00:00:03,000\n第一句字幕';
+  if(!isSource) {
+    editor.value=tsv(state.clips);
+    $('sheetType').onchange=()=>{$('edlOpts').hidden=$('sheetType').value!=='edl'};
+  } else {
+    editor.placeholder='1\n00:00:01,000 --> 00:00:03,000\n第一句字幕';
+  }
   async function fill(f) {
     if(!f) return;
     $('error').hidden=true;reading=true;editor.disabled=$('upload').disabled=true;
@@ -326,8 +498,10 @@ function save(data,ext) {
 }
 function report() {
   const span=({start,end})=>({start,end});
+  const sourceSpan=({start,end,id})=>id?{start,end,id}:{start,end};
   const {clips,plan:{boundaries,pieces},review,threshold,repeated,dropped,version}=state;
-  save(JSON.stringify({version,format,corrected:[...corrections.keys()],threshold,review,dropped,repeated,clips,sources:info.cues.map(span),
+  const correctedIds=[...corrections.keys()].sort((a,b)=>a-b);
+  save(JSON.stringify({version,format,corrected:correctedIds,threshold,review,dropped,repeated,clips,sources:info.cues.map(sourceSpan),
     plan:{boundaries,pieces:pieces.map(p=>({...p,cue:span(p.cue)}))}},null,2),'json');
 }
 $('report').onclick=report;
@@ -336,19 +510,19 @@ $('export').onclick=()=>{
   dialog('导出成片字幕',`<p>${count} 条字幕，成片时长 ${clock(total)}。${state.review?'有 '+state.review+' 条待复核。':''}${corrections.size?'已修订 '+corrections.size+' 条，修改只写入字幕文件。':''}</p>
     <label>字幕格式<select id="format"><option value="srt">SubRip (.srt)</option><option value="vtt">WebVTT (.vtt)</option></select></label>
     <p>导出会重排序号，略去原 ID、注释和标头说明。WebVTT 定位参数仅在 VTT 中保留。</p>
-    <p>剪辑清单可再次导入。JSON 追溯报告仅含时间、索引与检查结果。</p>`,
+    <p>剪辑清单可再次导入。JSON 追溯报告仅含时间、索引、可选 VTT 原始 ID 与检查结果。</p>`,
     [['保存清单',()=>save(tsv(state.clips),'tsv')],['保存报告',report],['下载字幕',()=>{
       if(!count) throw Error('当前没有可导出的字幕，请调整剪辑范围');
       const type=$('format').value;
-      const body=corrections.size?corrected(type):type===format?state.subtitle:checked(CueSplice.conform(src,tsv(state.clips),750,type)).subtitle;
+      const body=corrections.size?corrected(type):type===format?state.subtitle:checked(CueSplice.conform(src,tsv(state.clips),minThreshold,type)).subtitle;
       save(body,type);closeDialog();
     }]]);
   $('format').value=format;
 };
-$('help').onclick=()=>dialog('使用说明',`<p><strong>1　导入原片字幕</strong><br>拖入 UTF-8 编码的 SRT 或 VTT，或粘贴原文。原片长度按最后一条字幕和最晚出点估算。</p>
-<p><strong>2　还原你的剪辑</strong><br>录入保留的原片区间和倍速。拖动编号调序，手机上点编号上移或下移。也可以整表粘贴。上轨显示素材，下轨按成片顺序排列；重复片段在上轨会叠放。</p>
-<p><strong>3　回放与复核</strong><br>按空格播放字幕，点色块定位。点字幕查看原片位置或修订成片文字。先剪再改字，改动剪辑会重置文字修订，可撤销剪辑恢复。过短指不足 750 毫秒，有截断时请核对原话。只生成字幕，不剪视频、不识别语音。</p>
-<p><strong>4　保存</strong><br>分别保存字幕和剪辑清单。页面只在内存中处理数据，刷新即清空。</p>`,
+$('help').onclick=()=>dialog('使用说明',`<p><strong>1　导入原片字幕（可选关联本地音视频）</strong><br>拖入 UTF-8 编码的 SRT 或 WebVTT，或粘贴原文。点击「关联音视频」或直接拖入本地 MP4 / WAV，即可在浏览器离线同步预览和听声复核。</p>
+<p><strong>2　还原你的剪辑</strong><br>录入保留的原片区间和倍速，或导入 TSV / 多帧率 CMX 3600 EDL（24/25/30/50/60 fps，支持源时码偏移）。拖动编号调序，手机上点编号上移或下移。</p>
+<p><strong>3　回放与复核</strong><br>按空格播放字幕，点色块定位。点字幕查看原片位置、听原片切点或修订成片文字。未变动片段的文字修订在调整其他片段时会自动保留，且文字修改与剪辑共用撤销栈。</p>
+<p><strong>4　保存</strong><br>分别保存字幕、剪辑清单和 JSON 追溯报告。页面只在内存中处理数据，刷新即清空。</p>`,
     [['载入示例',()=>$('loadDemo').click()],['知道了',closeDialog]]);
 document.ondragover=e=>{
   if(!e.dataTransfer.types.includes('Files')) return;
@@ -359,7 +533,12 @@ document.ondrop=e=>{
   if(!e.dataTransfer.files.length) return;
   e.preventDefault(); $('drop').hidden=true;
   if(!$('modal').open) {
-    const f=e.dataTransfer.files[0];importDialog(!/\.(tsv|edl)$/i.test(f.name),f);
+    const f=e.dataTransfer.files[0];
+    if(f.type.startsWith('video/')||f.type.startsWith('audio/')||/\.(mp4|mov|webm|mkv|m4v|mp3|wav|m4a|aac|ogg|flac)$/i.test(f.name)) {
+      attachMedia(f);
+    } else {
+      importDialog(!/\.(tsv|edl)$/i.test(f.name),f);
+    }
   }
 };
 demo();
