@@ -1,3 +1,10 @@
 web/core.js linguist-generated=true
 web/sample.js linguist-generated=true
 docs/third-party/* linguist-vendored=true
+*.mbt text eol=lf
+*.mbti text eol=lf
+moon.pkg text eol=lf
+moon.mod text eol=lf
+*.srt text eol=lf
+*.tsv text eol=lf
+*.edl text eol=lf
