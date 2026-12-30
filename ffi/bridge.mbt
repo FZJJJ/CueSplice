@@ -143,3 +143,53 @@ pub fn correct(
   }
   reply.stringify()
 }
+
+///|
+/// Build exports against the same occurrence-indexed revisions as the editor.
+#export_name("deliver")
+pub fn deliver(
+  source : String,
+  edits : String,
+  threshold : Int32,
+  patches : String,
+  kind : String,
+  cps : Int32,
+) -> String {
+  if patches.length() > 10485760 {
+    return failure("修订内容过多，请拆分项目")
+  }
+  let changes : Array[(Int32, String)] = @json.from_json(@json.parse(patches)) catch {
+    _ => return failure("修订数据格式不正确")
+  }
+  let cues = match source_data(source) {
+    Ok(xs) => xs
+    Err(e) => return failure(e)
+  }
+  let clips = match @cuesplice.parse_edits(edits) {
+    Ok(xs) => xs
+    Err(e) => return failure(e)
+  }
+  let plan = match @cuesplice.retime(cues, clips, min_ms=threshold) {
+    Ok(x) => x
+    Err(e) => return failure(e)
+  }
+  let revised = match @cuesplice.apply_corrections(plan, changes) {
+    Ok(xs) => xs
+    Err(e) => return failure(e)
+  }
+  for i, cue in revised {
+    plan.pieces[i] = { ..plan.pieces[i], cue, }
+  }
+  let body = match kind {
+    "txt" => @cuesplice.render_transcript(revised)
+    "ffmeta" => @cuesplice.render_chapters(plan)
+    "md" =>
+      match @cuesplice.render_quality_report(cues, clips, plan, max_cps=cps) {
+        Ok(s) => s
+        Err(e) => return failure(e)
+      }
+    _ => return failure("未知交付格式")
+  }
+  let reply : Json = { "ok": true, "body": @json.to_json(body) }
+  reply.stringify()
+}

@@ -27,3 +27,43 @@ test "bridge correct belongs to one occurrence and validates patches" {
     assert_true(correct(simple, "0 1", "srt", patch).contains("\"ok\":false"))
   }
 }
+
+///|
+test "FFI rejects malformed source, thresholds, edit sheets and patches" {
+  let s = "00:00:00,000 --> 00:00:01,000\nA"
+  for
+    reply in [
+      inspect_source("\u{0}"),
+      compact_edits("", 10, 0),
+      compact_edits(s, 1, 1),
+      conform("", "0 1", 0, "vtt"),
+      conform(s, "bad", 0, "srt"),
+      conform(s, "0 1", -1, "srt"),
+      correct(s, "0 1", "bad", "[]"),
+      correct("", "0 1", "srt", "[]"),
+      correct(s, "bad", "srt", "[]"),
+      correct(s, "0 1", "srt", "["),
+      deliver(s, "0 1", 0, "{}", "md", 15),
+      deliver(s, "0 1", 0, "[]", "md", 0),
+      deliver(s, "0 1", 0, "[]", "bad", 15),
+      deliver(s, "0 1", 0, "[[1,\"A\"]]", "txt", 15),
+      deliver(s, "0 1", -1, "[]", "txt", 15),
+      deliver("", "0 1", 0, "[]", "txt", 15),
+      deliver(s, "bad", 0, "[]", "txt", 15),
+    ] {
+    assert_true(reply.contains("\"ok\":false"))
+  }
+  assert_true(inspect_source(s).contains("\"duration\":1000"))
+  assert_true(compact_edits(s, 1200, 150).contains("\"clips\""))
+}
+
+///|
+test "FFI exports use revised text but keep the audit private" {
+  let s = "00:00:00,000 --> 00:00:01,000\nA"
+  let patches = "[[0,\"private\"]]"
+  let md = deliver(s, "0 1", 0, patches, "md", 3)
+  assert_true(md.contains("读速过快"))
+  assert_false(md.contains("private"))
+  assert_true(deliver(s, "0 1", 0, patches, "txt", 3).contains("private"))
+  assert_true(deliver(s, "0 1", 0, patches, "ffmeta", 3).contains("END=1000"))
+}

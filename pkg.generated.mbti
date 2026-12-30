@@ -19,6 +19,8 @@ pub fn format_clock(Int32, separator? : String) -> String
 
 pub fn format_speed(Int32) -> String
 
+pub fn lint_readability(Array[Cue], max_cps? : Int32, max_lines? : Int32, max_width? : Int32) -> Result[Array[ReadingIssue], String]
+
 pub fn parse_captions(String) -> Result[Array[Cue], String]
 
 pub fn parse_clock(String) -> Result[Int32, String]
@@ -35,7 +37,13 @@ pub fn render_audit_markdown(Array[Cue], Array[Clip], Plan, include_text? : Bool
 
 pub fn render_captions(Array[Cue], CaptionFormat) -> String
 
+pub fn render_chapters(Plan) -> String
+
 pub fn render_edits(Array[Clip]) -> String
+
+pub fn render_quality_report(Array[Cue], Array[Clip], Plan, max_cps? : Int32) -> Result[String, String]
+
+pub fn render_transcript(Array[Cue]) -> String
 
 pub fn retime(Array[Cue], Array[Clip], min_ms? : Int32) -> Result[Plan, String]
 
@@ -106,6 +114,17 @@ pub(all) struct PlanSummary {
   dropped : Array[Int32]
   repeated : Int32
   review : Int32
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct ReadingIssue {
+  index : Int32
+  rate_x10 : Int32
+  lines : Int32
+  width : Int32
+  fast : Bool
+  crowded : Bool
+  wide : Bool
 }
 
 #derive(Eq, @debug.Debug)
