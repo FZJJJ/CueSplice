@@ -10,7 +10,11 @@ permissions:
 
 jobs:
   verify:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -26,17 +30,21 @@ jobs:
       - name: Check package
         run: |
           moon version --all
-          moon check --target js --deny-warn
+          moon fmt --check
+          moon check --target all --deny-warn
       - name: Build browser engine and portable edition
         run: |
+          moon build --target native --release --deny-warn cmd/main
           node scripts/build.cjs
           node scripts/portable.cjs
-      - name: Run tests on JavaScript, Wasm GC and native
+      - name: Test all four backends in debug and release
         run: |
-          moon test --target js --deny-warn
-          moon test --target wasm-gc --deny-warn
-          moon test --target native --deny-warn
-      - name: Exercise CLI and verify package contents
+          moon test --target all --deny-warn
+          moon test --target all --release --deny-warn
+      - name: Compare native and JavaScript exports
+        run: node --test tests/native.test.cjs
+      - name: Exercise Node CLI and verify package contents
+        if: runner.os == 'Linux'
         run: |
           node --test tests/cli.test.cjs
           moon package --frozen --list
