@@ -38,7 +38,7 @@ pub fn apply_corrections(
     last = idx
     match check_correction(value) {
       Err(e) => return Err(e)
-      Ok(_) => out[idx] = { ..out[idx], text: value }
+      Ok(_) => out[idx] = { ..out[idx], text: value, }
     }
   }
   Ok(out)

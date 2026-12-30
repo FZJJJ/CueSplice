@@ -15,14 +15,9 @@ test "build_trace_report normalizes corrections, preserves VTT IDs, and hides bo
   let cues = parse_captions(vtt).unwrap()
   let clips = [Clip::new(0, 1000), Clip::new(0, 1000)]
   let plan = retime(cues, clips, min_ms=750).unwrap()
-  let report = build_trace_report(
-    cues,
-    clips,
-    plan,
-    Vtt,
-    750,
-    corrected=[1, -1, 0, 1, 99],
-  )
+  let report = build_trace_report(cues, clips, plan, Vtt, 750, corrected=[
+    1, -1, 0, 1, 99,
+  ])
   assert_eq(report.version, 1)
   assert_eq(report.corrected, [0, 1])
   assert_eq(report.review, 2)

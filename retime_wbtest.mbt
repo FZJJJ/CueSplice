@@ -1,11 +1,11 @@
 ///|
 fn rt_cue(start : Int32, end : Int32) -> Cue {
-  { start, end, text: "你好\n🌊", settings: "line:30%", id: "" }
+  { start, end, text: "你好\n🌊", settings: "line:30%", id: "", }
 }
 
 ///|
 fn rt_cut(start : Int32, end : Int32, rate : Int32) -> Clip {
-  { start, end, rate }
+  { start, end, rate, }
 }
 
 ///|
@@ -89,7 +89,11 @@ test "retime: tied starts preserve source index even after cropping or rounding"
 
 ///|
 test "retime: sub-ms intersections remain inside the cut, even at the trailing edge" {
-  let plan = retime([rt_cue(0, 1), rt_cue(7, 8)], [rt_cut(0, 8, 4000)], min_ms=1).unwrap()
+  let plan = retime(
+    [rt_cue(0, 1), rt_cue(7, 8)],
+    [rt_cut(0, 8, 4000)],
+    min_ms=1,
+  ).unwrap()
   assert_eq(rt_rows(plan), [(0, 0, 0, 1), (1, 0, 1, 2)])
   assert_eq(plan.pieces.map(p => p.flags), [[], []])
   let tiny = retime(
@@ -174,7 +178,9 @@ test "retime: invalid bounds, speed, missing cuts and review threshold" {
     assert_true(
       retime([cue], [cut], min_ms=0).unwrap_err().contains("第 1 条字幕"),
     )
-    assert_true(retime([], [cut, bad], min_ms=0).unwrap_err().contains("第 2 段"))
+    assert_true(
+      retime([], [cut, bad], min_ms=0).unwrap_err().contains("第 2 段"),
+    )
   }
   for rate in [0, 249, 4001] {
     assert_true(
@@ -194,8 +200,10 @@ test "retime: text and VTT settings share the repeated UTF-16 budget" {
   }
   let clips = Array::make(500, rt_cut(0, 10, 1000))
   assert_eq(retime([cue], clips, min_ms=0).unwrap().pieces.length(), 500)
-  let longer = { ..cue, settings: "aaa" }
-  assert_true(retime([longer], clips, min_ms=0).unwrap_err().contains("10000000"))
+  let longer = { ..cue, settings: "aaa", }
+  assert_true(
+    retime([longer], clips, min_ms=0).unwrap_err().contains("10000000"),
+  )
 }
 
 ///|

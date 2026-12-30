@@ -33,11 +33,18 @@ test "typed library end-to-end workflow without JSON strings" {
   assert_true(out.contains("精彩金句"))
   let auto = @cuesplice.compact(cues, gap_ms=2000, pad_ms=200).unwrap()
   assert_eq(auto.length(), 2)
-  assert_eq(@cuesplice.parse_edits(@cuesplice.render_edits(auto)).unwrap(), auto)
+  assert_eq(
+    @cuesplice.parse_edits(@cuesplice.render_edits(auto)).unwrap(),
+    auto,
+  )
   assert_eq(@cuesplice.format_clock(plan.duration()), "00:00:08.000")
   assert_eq(@cuesplice.parse_clock("01:02.500"), Ok(62_500))
   let edl = "FCM: NON-DROP FRAME\n001 AX V C 01:00:00:00 01:00:01:00 01:00:00:00 01:00:01:00\n"
-  let cmx = @cuesplice.parse_cmx(edl, fps=@cuesplice.CmxFps::Fps24, origin="01:00:00:00").unwrap()
+  let cmx = @cuesplice.parse_cmx(
+    edl,
+    fps=@cuesplice.CmxFps::Fps24,
+    origin="01:00:00:00",
+  ).unwrap()
   assert_eq(cmx, [@cuesplice.Clip::new(0, 1_000)])
   let trace = @cuesplice.build_trace_report(
     cues,

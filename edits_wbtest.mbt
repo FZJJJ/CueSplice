@@ -27,7 +27,9 @@ test "coverage merges nested captions before adding handles" {
       Cue::new(start, end, "Hi")
     },
   )
-  guard compact(cues, gap_ms=1200, pad_ms=150) is Ok(xs) else { fail("compact") }
+  guard compact(cues, gap_ms=1200, pad_ms=150) is Ok(xs) else {
+    fail("compact")
+  }
   assert_eq(xs.length(), 2)
   assert_eq(xs[0].start, 0)
   assert_eq(xs[0].end, 3050)

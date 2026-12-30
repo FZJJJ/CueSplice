@@ -1,6 +1,8 @@
 ///|
 test "apply_corrections updates one occurrence while preserving settings" {
-  let cues = parse_captions("WEBVTT\n\n00:00.000 --> 00:02.000 align:end\nHello").unwrap()
+  let cues = parse_captions(
+    "WEBVTT\n\n00:00.000 --> 00:02.000 align:end\nHello",
+  ).unwrap()
   let clips = parse_edits("0 2\n0 2").unwrap()
   let plan = retime(cues, clips, min_ms=0).unwrap()
   let revised = apply_corrections(plan, [(1, "Hi")]).unwrap()

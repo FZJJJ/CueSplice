@@ -160,10 +160,8 @@ test "WebVTT accepts Kind/Language metadata headers and preserves cue IDs" {
   for
     bad in [
       "WEBVTT\nX-TIMESTAMP-MAP: LOCAL:00:00:00.000\n\n00:00.000 --> 00:01.000\nhi",
-      "WEBVTT\nKind: captions\nnot a header\n\n00:00.000 --> 00:01.000\nhi",
-      "WEBVTT\n\n00:00.000 --> 00:01.000\n<v Alice>Hi</v>",
-      "00:00:00,000 --> 00:00:01,000\n<font color=\"#fff\">Hi</font>",
-      "00:00:00,000 --> 00:00:01,000\n<!-- comment -->",
+      "WEBVTT\nKind: captions\nnot a header\n\n00:00.000 --> 00:01.000\nhi", "WEBVTT\n\n00:00.000 --> 00:01.000\n<v Alice>Hi</v>",
+      "00:00:00,000 --> 00:00:01,000\n<font color=\"#fff\">Hi</font>", "00:00:00,000 --> 00:00:01,000\n<!-- comment -->",
     ] {
     assert_true(parse_captions(bad) is Err(_), msg=bad[:])
   }

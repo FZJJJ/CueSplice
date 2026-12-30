@@ -30,8 +30,8 @@ fn frames_to_ms(frames : Int32, fps : Int32) -> Int32 {
 /// clip durations are validated in exact frame units before conversion to ms.
 pub fn parse_cmx(
   source : String,
-  fps? : CmxFps = Fps25,
-  origin? : String = "00:00:00:00",
+  fps~ : CmxFps = Fps25,
+  origin~ : String = "00:00:00:00",
 ) -> Result[Array[Clip], String] {
   if source.length() > 262144 {
     return Err("EDL 超过 256 Ki 个字符")
@@ -151,7 +151,7 @@ pub fn parse_cmx(
     }
     let start = frames_to_ms(src_in_f - origin_f, fps_n)
     let end = frames_to_ms(src_out_f - origin_f, fps_n)
-    cuts.push({ start, end, rate: 1000 })
+    cuts.push({ start, end, rate: 1000, })
     expected = rec_out_f
   }
   if cuts.is_empty() {

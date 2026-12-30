@@ -88,7 +88,12 @@ const YOUTUBE_VTT : String =
   #|
 
 ///|
-fn render_bar(width : Int32, start : Int32, end : Int32, total : Int32) -> String {
+fn render_bar(
+  width : Int32,
+  start : Int32,
+  end : Int32,
+  total : Int32,
+) -> String {
   if total <= 0 || width <= 0 {
     return ""
   }
@@ -145,8 +150,11 @@ fn run_showcase() -> Result[String, String] {
     )
   }
   out.write_string("\n")
-  out.write_string(@cuesplice.render_audit_markdown(cues, clips, plan, include_text=true))
-  let revised = match @cuesplice.apply_corrections(plan, [(8, "这一步最怕急。")]) {
+  out.write_string(
+    @cuesplice.render_audit_markdown(cues, clips, plan, include_text=true),
+  )
+  let revised = match
+    @cuesplice.apply_corrections(plan, [(8, "这一步最怕急。")]) {
     Ok(v) => v
     Err(e) => return Err(e)
   }

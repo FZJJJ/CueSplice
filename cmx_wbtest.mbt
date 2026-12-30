@@ -1,5 +1,5 @@
 ///|
-fn cmx_ms(tc : StringView, fps? : Int32 = 25) -> Int32? {
+fn cmx_ms(tc : StringView, fps~ : Int32 = 25) -> Int32? {
   match cmx_frames(tc, fps) {
     Some(frames) => Some(frames_to_ms(frames, fps))
     None => None
@@ -130,9 +130,9 @@ test "CMX: supports 24/30/50/60 fps and non-zero source timecode origins" {
   ])
   // Source before declared origin must fail.
   assert_true(
-    parse_cmx(edl24, fps=Fps24, origin="01:00:00:01").unwrap_err().contains(
-      "早于",
-    ),
+    parse_cmx(edl24, fps=Fps24, origin="01:00:00:01")
+    .unwrap_err()
+    .contains("早于"),
   )
   // Frame 24 is valid at 30 fps (800ms) and rejected at 24 fps.
   let edl30 = "FCM: NON-DROP FRAME\n001 AX V C 00:00:00:24 00:00:01:15 01:00:00:00 01:00:00:21\n"

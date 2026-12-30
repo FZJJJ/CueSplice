@@ -90,7 +90,7 @@ fn read_time(value : String) -> Result[Int32, String] {
 
 ///|
 /// Format an integer millisecond timestamp as HH:MM:SS<sep>mmm.
-pub fn format_clock(ms : Int32, separator? : String = ".") -> String {
+pub fn format_clock(ms : Int32, separator~ : String = ".") -> String {
   stamp(ms, separator)
 }
 
@@ -408,7 +408,7 @@ pub fn parse_captions(source : String) -> Result[Array[Cue], String] {
     if cues.length() >= 50000 {
       return Err("字幕数量超出 50000 条限制")
     }
-    cues.push(Cue::{ start, end, settings, text: text.to_string(), id: cue_id })
+    cues.push(Cue::{ start, end, settings, text: text.to_string(), id: cue_id, })
   }
   if cues.is_empty() {
     return Err("未找到字幕，请导入 SRT 或 WebVTT 文件")

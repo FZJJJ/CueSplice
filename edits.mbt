@@ -43,7 +43,9 @@ fn parse_cmx_header(line : StringView) -> Result[(CmxFps, String)?, String] {
     .filter(f => !f.is_empty())
     .to_array()
   guard !tokens.is_empty() else {
-    return Err("EDL 确认头缺少帧率，请使用 # CMX24 / # CMX25 / # CMX30 / # CMX50 / # CMX60")
+    return Err(
+      "EDL 确认头缺少帧率，请使用 # CMX24 / # CMX25 / # CMX30 / # CMX50 / # CMX60",
+    )
   }
   let fps = match tokens[0] {
     "24" => Fps24
@@ -82,7 +84,8 @@ pub fn parse_edits(data : String) -> Result[Array[Clip], String] {
   if normalized.split_once("\n") is Some((tag, body)) {
     match parse_cmx_header(tag) {
       Err(msg) => return Err(msg)
-      Ok(Some((fps, origin))) => return parse_cmx(body.to_owned(), fps~, origin~)
+      Ok(Some((fps, origin))) =>
+        return parse_cmx(body.to_owned(), fps~, origin~)
       Ok(None) => ()
     }
   } else {
@@ -129,7 +132,7 @@ pub fn parse_edits(data : String) -> Result[Array[Clip], String] {
     if rate < 250 || rate > 4000 {
       return Err("\{label} 倍速须在 0.25 到 4 之间，最多三位小数")
     }
-    cuts.push({ start, end, rate })
+    cuts.push({ start, end, rate, })
   }
   if cuts.is_empty() {
     return Err("请至少保留一段剪辑")
@@ -165,8 +168,8 @@ pub fn render_edits(clips : Array[Clip]) -> String {
 /// Merge overlaps and short gaps first, then add handles on both ends.
 pub fn compact(
   cues : Array[Cue],
-  gap_ms? : Int32 = 1200,
-  pad_ms? : Int32 = 150,
+  gap_ms~ : Int32 = 1200,
+  pad_ms~ : Int32 = 150,
 ) -> Result[Array[Clip], String] {
   let gap = gap_ms
   let pad = pad_ms
@@ -185,7 +188,7 @@ pub fn compact(
   let mut end = ordered[0].end
   for cue in ordered {
     if cue.start - end >= gap {
-      cuts.push({ start, end: end + pad, rate: 1000 })
+      cuts.push({ start, end: end + pad, rate: 1000, })
       if cuts.length() >= 500 {
         return Err("将生成超过 500 个片段，请增大空白阈值")
       }
@@ -194,6 +197,6 @@ pub fn compact(
     end = end.max(cue.end)
   }
   // The last caption gives the only known lower bound on media duration.
-  cuts.push({ start, end, rate: 1000 })
+  cuts.push({ start, end, rate: 1000, })
   Ok(cuts)
 }

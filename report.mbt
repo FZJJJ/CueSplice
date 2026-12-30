@@ -8,7 +8,7 @@ pub(all) struct SourceSpan {
 }
 
 ///|
-pub impl ToJson for SourceSpan with to_json(self) {
+pub impl ToJson for SourceSpan with fn to_json(self) {
   if self.id.is_empty() {
     {
       "start": Json::number(self.start.to_double()),
@@ -103,7 +103,7 @@ pub fn build_trace_report(
   plan : Plan,
   format : CaptionFormat,
   threshold : Int32,
-  corrected? : Array[Int32] = [],
+  corrected~ : Array[Int32] = [],
 ) -> TraceReport {
   let summary = plan.summary(cues.length())
   let sources = cues.map(c => SourceSpan::{
@@ -114,7 +114,7 @@ pub fn build_trace_report(
   let pieces = plan.pieces.map(p => TracePiece::{
     source: p.source,
     clip: p.clip,
-    cue: OutputSpan::{ start: p.cue.start, end: p.cue.end },
+    cue: OutputSpan::{ start: p.cue.start, end: p.cue.end, },
     flags: p.flags.copy(),
   })
   {
@@ -127,7 +127,7 @@ pub fn build_trace_report(
     repeated: summary.repeated,
     clips: clips.copy(),
     sources,
-    plan: { boundaries: plan.boundaries.copy(), pieces },
+    plan: { boundaries: plan.boundaries.copy(), pieces, },
   }
 }
 
@@ -248,8 +248,8 @@ fn join_flag_labels(flags : Array[ReviewFlag]) -> String {
 ///|
 fn sanitize_md_cell(text : String) -> String {
   plain_caption_text(text)
-    .replace_all(old="\n", new=" ⏎ ")
-    .replace_all(old="|", new="\\|")
+  .replace_all(old="\n", new=" ⏎ ")
+  .replace_all(old="|", new="\\|")
 }
 
 ///|
@@ -260,7 +260,7 @@ pub fn render_audit_markdown(
   cues : Array[Cue],
   clips : Array[Clip],
   plan : Plan,
-  include_text? : Bool = false,
+  include_text~ : Bool = false,
 ) -> String {
   let summary = plan.summary(cues.length())
   let out = StringBuilder()

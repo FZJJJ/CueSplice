@@ -7,7 +7,7 @@ pub(all) enum CaptionFormat {
 }
 
 ///|
-pub impl ToJson for CaptionFormat with to_json(self) {
+pub impl ToJson for CaptionFormat with fn to_json(self) {
   match self {
     Srt => Json::string("srt")
     Vtt => Json::string("vtt")
@@ -46,7 +46,7 @@ pub fn ReviewFlag::to_tag(self : ReviewFlag) -> String {
 }
 
 ///|
-pub impl ToJson for ReviewFlag with to_json(self) {
+pub impl ToJson for ReviewFlag with fn to_json(self) {
   Json::string(self.to_tag())
 }
 
@@ -67,10 +67,10 @@ pub fn Cue::new(
   start : Int32,
   end : Int32,
   text : String,
-  settings? : String = "",
-  id? : String = "",
+  settings~ : String = "",
+  id~ : String = "",
 ) -> Cue {
-  { start, end, text, settings, id }
+  { start, end, text, settings, id, }
 }
 
 ///|
@@ -84,8 +84,8 @@ pub(all) struct Clip {
 
 ///|
 /// Construct a clip with an optional speed multiplier in per-mille (default 1000 = 1.0x).
-pub fn Clip::new(start : Int32, end : Int32, rate? : Int32 = 1000) -> Clip {
-  { start, end, rate }
+pub fn Clip::new(start : Int32, end : Int32, rate~ : Int32 = 1000) -> Clip {
+  { start, end, rate, }
 }
 
 ///|
@@ -149,7 +149,7 @@ pub fn Plan::summary(self : Plan, source_count : Int32) -> PlanSummary {
       repeated += 1
     }
   }
-  { dropped, repeated, review }
+  { dropped, repeated, review, }
 }
 
 ///|
@@ -187,5 +187,3 @@ pub fn CmxFps::from_int(fps : Int32) -> Result[CmxFps, String] {
     _ => Err("EDL 帧率仅支持 24、25、30、50 或 60 fps 非丢帧")
   }
 }
-
-

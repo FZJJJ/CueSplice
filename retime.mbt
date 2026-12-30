@@ -116,7 +116,7 @@ priv struct RetimeEvent {
 pub fn retime(
   cues : Array[Cue],
   clips : Array[Clip],
-  min_ms? : Int32 = 750,
+  min_ms~ : Int32 = 750,
 ) -> Result[Plan, String] {
   if min_ms < 0 || min_ms > RETIME_MAX_MS {
     return Err("最短字幕时长须在 0 至 359999999 毫秒内")
