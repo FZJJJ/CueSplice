@@ -198,3 +198,17 @@ test('multi-fps CMX with source origin and YouTube WebVTT headers with cue IDs',
   assert.equal('id' in data.sources[1], false);
   assert.deepEqual(data.plan.boundaries, [0, 2000, 3500]);
 });
+
+test('delivery files use the same timeline and roll back on collisions', t => {
+  const f = folder(t);
+  const args = [source, cuts, '--audit', f('a.md'), '--transcript', f('t.txt'), '--chapters', f('c.ffmeta')];
+  run(args);
+  const md = fs.readFileSync(f('a.md'), 'utf8');
+  assert.match(md, /#9 · 00:00:17.893 · 读速过快/);
+  assert.doesNotMatch(md, /面包|出炉/);
+  assert.match(fs.readFileSync(f('t.txt'), 'utf8'), /^\[00:00:00.000 .*六点整/);
+  assert.match(fs.readFileSync(f('c.ffmeta'), 'utf8'), /END=27560/);
+  run([source, cuts, '--audit', f('new.md'), '--chapters', f('c.ffmeta')], 1);
+  assert.equal(fs.existsSync(f('new.md')), false);
+  run([source, cuts, '--audit', f('new.md'), '--max-cps', '0'], 1);
+});

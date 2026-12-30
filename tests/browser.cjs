@@ -88,7 +88,16 @@ function makeSilentWav(filePath, durationSec = 1) {
    await click('#close');
    await click('#mediaClear');
    assert.equal(await pg.$eval('#mediaStage',el=>el.hidden),true);
-   await click('#export');await click('#actions .primary');await wait(200);
+   await click('#export');
+   for (const [ext,pattern] of [['md',/可读性检查/],['txt',/First loaf/],['ffmeta',/END=12800/]]) {
+     await pg.select('#extra',ext);
+     await click('#actions button:nth-child(3)');
+     await wait(200);
+     const data=fs.readFileSync(path.join(dir,fs.readdirSync(dir).find(x=>x.endsWith('.'+ext))),'utf8');
+     assert.match(data,pattern);
+     if(ext==='md') assert.doesNotMatch(data,/First loaf/);
+   }
+   await click('#actions .primary');await wait(200);
    const cut=fs.readFileSync(path.join(dir,fs.readdirSync(dir).find(x=>x.endsWith('.srt'))),'utf8');
    assert.match(cut,/First loaf/);assert.doesNotMatch(cut,/六点整/);
    for (const f of fs.readdirSync(dir)) if (f !== 'sample.wav') fs.unlinkSync(path.join(dir,f));

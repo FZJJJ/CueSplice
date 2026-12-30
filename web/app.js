@@ -507,17 +507,29 @@ function report() {
 $('report').onclick=report;
 $('export').onclick=()=>{
   const count=state.plan.pieces.length;
-  dialog('导出成片字幕',`<p>${count} 条字幕，成片时长 ${clock(total)}。${state.review?'有 '+state.review+' 条待复核。':''}${corrections.size?'已修订 '+corrections.size+' 条，修改只写入字幕文件。':''}</p>
+  dialog('导出成片字幕',`<p>${count} 条字幕，成片时长 ${clock(total)}。${state.review?'有 '+state.review+' 条待复核。':''}${corrections.size?'已修订 '+corrections.size+' 条，逐字稿与可读性检查采用修订后的内容。':''}</p>
     <label>字幕格式<select id="format"><option value="srt">SubRip (.srt)</option><option value="vtt">WebVTT (.vtt)</option></select></label>
     <p>导出会重排序号，略去原 ID、注释和标头说明。WebVTT 定位参数仅在 VTT 中保留。</p>
-    <p>剪辑清单可再次导入。JSON 追溯报告仅含时间、索引、可选 VTT 原始 ID 与检查结果。</p>`,
-    [['保存清单',()=>save(tsv(state.clips),'tsv')],['保存报告',report],['下载字幕',()=>{
+    <label>交付附件<select id="extra"><option value="md">复核清单 · Markdown（不含正文）</option><option value="txt">时间码逐字稿 · TXT（含正文）</option><option value="ffmeta">剪辑章节 · FFmetadata</option></select></label>
+    <label id="rateLabel">读速上限（字/秒）<input id="cps" type="number" min="1" max="999" value="15"></label>
+    <p id="extraHint">清单检查读速、超过 2 行或单行超过 42 字的字幕。JSON 追溯报告不含正文。</p>`,
+    [['保存清单',()=>save(tsv(state.clips),'tsv')],['保存报告',report],['下载附件',()=>{
+      const kind=$('extra').value, cps=kind==='md'?Number($('cps').value):15;
+      if(!Number.isInteger(cps)||cps<1||cps>999) throw Error('读速上限须为 1 到 999 的整数');
+      const data=checked(CueSplice.deliver(src,tsv(state.clips),minThreshold,patches(corrections),kind,cps));
+      save(data.body,kind);
+    }],['下载字幕',()=>{
       if(!count) throw Error('当前没有可导出的字幕，请调整剪辑范围');
       const type=$('format').value;
       const body=corrections.size?corrected(type):type===format?state.subtitle:checked(CueSplice.conform(src,tsv(state.clips),minThreshold,type)).subtitle;
       save(body,type);closeDialog();
     }]]);
   $('format').value=format;
+  const hints={md:$('extraHint').textContent,txt:'按成片顺序保留每句的起止时间和修订正文，略去样式。',ffmeta:'每个非零时长片段生成一个章节，可用 FFmpeg 写入视频。'};
+  $('extra').onchange=()=>{
+    $('rateLabel').hidden=$('extra').value!=='md';
+    $('extraHint').textContent=hints[$('extra').value];
+  };
 };
 $('help').onclick=()=>dialog('使用说明',`<p><strong>1　导入原片字幕（可选关联本地音视频）</strong><br>拖入 UTF-8 编码的 SRT 或 WebVTT，或粘贴原文。点击「关联音视频」或直接拖入本地 MP4 / WAV，即可在浏览器离线同步预览和听声复核。</p>
 <p><strong>2　还原你的剪辑</strong><br>录入保留的原片区间和倍速，或导入 TSV / 多帧率 CMX 3600 EDL（24/25/30/50/60 fps，支持源时码偏移）。拖动编号调序，手机上点编号上移或下移。</p>

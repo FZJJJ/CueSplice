@@ -16,6 +16,10 @@ node cli.cjs 输入.vtt --compact [--gap-ms 1200] [--pad-ms 150] [选项]
   --min-ms 750             短字幕阈值，0 关闭短字幕标记
   --cmx-fps 24|25|30|50|60 显式指定非丢帧 CMX 3600 EDL 帧率
   --cmx-origin HH:MM:SS:FF 原素材起始时码偏移（需配合 --cmx-fps，默认 00:00:00:00）
+  --audit 路径             新建 Markdown 时间与可读性报告
+  --max-cps 15             报告读速上限（1 至 999 字/秒）
+  --transcript 路径        新建带时间码的纯文本逐字稿
+  --chapters 路径          新建 FFmetadata 章节文件
   --report 路径            新建 JSON 复核报告
   --save-edits 路径        新建可重用的 TSV 清单
   --strict                 有复核项时仍输出字幕，退出码为 2
@@ -33,6 +37,10 @@ function options() {
       strict: { type: 'boolean' },
       compact: { type: 'boolean' },
       format: { type: 'string' },
+      audit: { type: 'string' },
+      'max-cps': { type: 'string' },
+      transcript: { type: 'string' },
+      chapters: { type: 'string' },
       report: { type: 'string' },
       'save-edits': { type: 'string' },
       'min-ms': { type: 'string' },
@@ -55,7 +63,8 @@ function options() {
   if (v.format !== undefined && !['srt', 'vtt'].includes(v.format)) {
     throw new Error('--format 只接受 srt 或 vtt');
   }
-  if (v.report === '' || v['save-edits'] === '') throw new Error('输出路径不能为空');
+  if (v['max-cps'] !== undefined && !v.audit) throw new Error('--max-cps 需要 --audit');
+  if ([v.report, v.audit, v.transcript, v.chapters, v['save-edits']].includes('')) throw new Error('输出路径不能为空');
   if (!v.compact && (v['gap-ms'] !== undefined || v['pad-ms'] !== undefined)) {
     throw new Error('--gap-ms 和 --pad-ms 仅用于 --compact');
   }
@@ -79,7 +88,10 @@ function options() {
     }
     return Number(value);
   };
+  const cps = number('max-cps', 15, 999);
+  if (!cps) throw new Error('--max-cps 须大于零');
   return {
+    cps, audit: v.audit, transcript: v.transcript, chapters: v.chapters,
     input: positionals[0], edits: positionals[1], compact: v.compact,
     format: v.format, strict: v.strict, report: v.report, save: v['save-edits'],
     cmxFps: v['cmx-fps'], cmxOrigin: v['cmx-origin'],
@@ -223,6 +235,9 @@ function main() {
   const files = [];
   if (opt.report) files.push([opt.report, toReport(result, decode(core.inspectSource(source)).cues)]);
   if (opt.save) files.push([opt.save, toTSV(result.clips)]);
+  for (const [file, kind] of [[opt.audit, 'md'], [opt.transcript, 'txt'], [opt.chapters, 'ffmeta']]) {
+    if (file) files.push([file, decode(core.deliver(source, edits, opt.threshold, '[]', kind, opt.cps)).body]);
+  }
   publish(files);
   process.stdout.write(result.subtitle);
   if (opt.strict && result.review > 0) {
