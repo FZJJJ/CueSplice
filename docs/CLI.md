@@ -73,3 +73,31 @@ node cli.cjs 输入.vtt --compact [--gap-ms 1200] [--pad-ms 150] [选项]
 ```sh
 node --test tests/cli.test.cjs
 ```
+
+## 原生 MoonBit 命令行（0.1.1）
+
+在仓库根目录使用带 Native 支持的 MoonBit 工具链。构建后可单独运行可执行文件，不依赖 Node.js。以下命令使用 POSIX Shell。
+
+```sh
+moon build --target native --release cmd/main
+cue=./_build/native/release/build/cmd/main/main.exe
+"$cue" examples/bakery.srt examples/bakery.tsv --format md --max-cps 15
+"$cue" examples/bakery.srt examples/short.edl --format json
+cat examples/bakery.srt | "$cue" - --compact --format vtt
+"$cue" examples/bakery.srt examples/bakery.tsv --format ffmeta > cuts.ffmeta
+ffprobe -v error -f ffmetadata -show_chapters cuts.ffmeta
+```
+
+原生版一次向标准输出写一份结果。省略 `--format` 跟随原字幕格式，可选 `srt`、`vtt`、`tsv`（清单）、`json`（来源追溯）、`md`（复核清单）、`txt`（含正文逐字稿）、`ffmeta`（章节）。字幕或清单可用一个 `-` 从标准输入读取。沿用上表的 CMX、时长与自动留白参数。命令行错误返回 1，原生版 `--strict` 在时间或可读性有问题时保留标准输出并返回 2，Node 版保持原有的时间检查语义。
+
+## 一次生成多份附件
+
+```sh
+node cli.cjs examples/bakery.srt examples/bakery.tsv --audit review.md --max-cps 15 --transcript transcript.txt --chapters bakery.ffmeta > final.srt
+```
+
+附件路径须为新文件。读速按去除基础样式和常见空白后的 Unicode 码点数计算，四舍五入到每秒 0.1 字后与上限比较。默认每秒 15 字，可用 `--max-cps` 指定 1 至 999 的整数。行宽计入空格。质检清单省略正文和原始 ID，逐字稿含正文。章节文件以毫秒为单位，跳过舍入为零的片段，保留原片段序号。FFmpeg 可用以下命令将章节加入已剪好的对应视频，视频需与清单使用同一成片时间轴。
+
+```sh
+ffmpeg -i edited.mp4 -f ffmetadata -i cuts.ffmeta -map 0 -map_chapters 1 -c copy chaptered.mp4
+```

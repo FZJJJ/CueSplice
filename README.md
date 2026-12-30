@@ -15,6 +15,21 @@
 
 [查看手机布局](docs/mobile.png) · [命令行与批处理](docs/CLI.md)
 
+## 0.1.1 · 检查读速并交付成片
+
+在「导出字幕」里选择交付附件，点击「下载附件」。修改同一句话的某次出现后，复核清单和逐字稿都会采用该次修订。
+
+- **Markdown 复核清单**同时检查剪切、重叠、过短和可读性。默认上限为每秒 15 字、2 行、每行 42 字。面包店案例的第 9 句在 17.893 秒开始，读速达到每秒 30 字。清单省略原始 ID 和正文。
+- **时间码逐字稿**按成片顺序列出每句起止时间与纯文本，便于交给编辑审稿。文件含正文。
+- **FFmetadata 章节**按清单片段生成章节，可用 FFmpeg 写入成片。示例四章的结束时间为 4.600、13.560、18.160 和 27.560 秒。
+
+也可以在仓库根目录直接运行[原生 MoonBit CLI](cmd/main/main.mbt)，支持标准输入、严格检查退出码和七种输出格式。更多用法见[命令行指南](docs/CLI.md)。
+
+```sh
+moon run --target native cmd/main -- examples/bakery.srt examples/bakery.tsv --format md
+moon run --target native cmd/main -- examples/bakery.srt examples/short.edl --format json
+```
+
 ## 换成自己的字幕
 
 - 拖入或粘贴 UTF-8 的 SRT / WebVTT（兼容 YouTube 等工具生成的 `Kind:` / `Language:` 元数据标头）。可选点击「关联音视频」或直接拖入本地 MP4 / WebM / MP3 / WAV，通过浏览器 `blob:` URL 纯离线联动播放与复核，不产生任何网络请求。未关联媒体时，原片时长取最晚字幕结束与最晚出点的较大值。
@@ -40,7 +55,7 @@ let revised = @cuesplice.apply_corrections(plan, [(0, "第一炉出炉。")]).un
 let vtt = @cuesplice.render_captions(revised, @cuesplice.CaptionFormat::Vtt)
 ```
 
-完整公开接口签名见 [pkg.generated.mbti](pkg.generated.mbti)，黑盒测试见 [cuesplice_test.mbt](cuesplice_test.mbt)。仓库内置纯 MoonBit 可运行示例包 [demo/main.mbt](demo/main.mbt)，无需 Node.js 即可在 JS / Wasm-GC / Native 任意后端直接运行：
+完整公开接口签名见 [pkg.generated.mbti](pkg.generated.mbti)，黑盒测试见 [cuesplice_test.mbt](cuesplice_test.mbt)。仓库内置纯 MoonBit 可运行示例包 [demo/main.mbt](demo/main.mbt)，可在 JS / Wasm-GC / Native 三个后端运行，Native 版无需 Node.js：
 
 ```sh
 moon run demo
@@ -64,12 +79,14 @@ node cli.cjs examples/bakery.srt examples/bakery.tsv --format vtt
 修改 MoonBit 源码后运行以下命令。实测工具链为 moon 0.1.20261218、moonc v1.0.0-rc3、Node.js 24。构建脚本会刷新网页和命令行共用的 `web/core.js` 以及示例。
 
 ```sh
-moon test --target js --deny-warn
-moon test --target wasm-gc --deny-warn
-moon test --target native --deny-warn
+moon fmt --check
+moon check --target all --deny-warn
+moon test --target all --deny-warn
+moon test --target all --release --deny-warn
+moon build --target native --release cmd/main
 node scripts/build.cjs
 node scripts/portable.cjs
-node --test tests/cli.test.cjs
+node --test tests/cli.test.cjs tests/native.test.cjs
 ```
 
 可选的浏览器回归测试需要本机 Chrome 和可由 Node 加载的 puppeteer-core 26。非 macOS 环境请用 `CHROME_PATH` 指定浏览器可执行文件。测试会在临时目录校验实际下载的字幕和报告。
@@ -79,7 +96,7 @@ node tests/browser.cjs
 node tests/browser.cjs release/CueSplice.html
 ```
 
-2026 年 12 月 28 日实测，三个编译目标各通过 40 项核心、报告、桥接与示例测试，`moon run demo` 在 JS / Wasm-GC / Native 三端均通过，CLI 通过 11 项。普通网页和单文件版均在 Chrome 桌面及模拟手机尺寸下通过，包含无 HTTP 请求、错误恢复、自定义短字幕阈值、多帧率 EDL、文字修订保留与撤销、离线本地音视频联动复核和文件下载检查。
+2026 年 12 月 30 日实测，JS、Wasm、Wasm-GC、Native 的 Debug 与 Release 各通过 47 项测试（含 128 组随机剪辑与 512 组异常输入），`moon run demo` 在 JS / Wasm-GC / Native 三端均通过，CLI 通过 15 项。普通网页和单文件版均在 Chrome 桌面及模拟手机尺寸下通过，包含无 HTTP 请求、错误恢复、自定义短字幕阈值、多帧率 EDL、文字修订保留与撤销、离线本地音视频联动复核和文件下载检查。
 
 ## 许可与开发说明
 
