@@ -104,7 +104,7 @@ ffmpeg -i edited.mp4 -f ffmetadata -i cuts.ffmeta -map 0 -map_chapters 1 -c copy
 
 ## 双点校准
 
-主分支提供独立的 `--sync` 模式。输入一份已剪辑的字幕，按「字幕时间 1、视频时间 1、字幕时间 2、视频时间 2」给出两个对应点。用英文逗号分隔，支持十进制秒或 `HH:MM:SS.mmm`。两组时间各自严格递增。仅可搭配 `--format srt` 或 `--format vtt`，默认跟随输入格式。输出沿用原有的字幕序列化规则。
+0.1.2 新增独立的 `--sync` 模式。输入一份已剪辑的字幕，按「字幕时间 1、视频时间 1、字幕时间 2、视频时间 2」给出两个对应点。用英文逗号分隔，支持十进制秒或 `HH:MM:SS.mmm`。两组时间各自严格递增。仅可搭配 `--format srt` 或 `--format vtt`，默认跟随输入格式。输出沿用原有的字幕序列化规则。
 
 ```sh
 node cli.cjs examples/bakery.srt --sync 0,0.25,40,42.25 --format vtt

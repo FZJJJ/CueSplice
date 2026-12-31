@@ -15,9 +15,9 @@
 
 [查看手机布局](docs/mobile.png) · [命令行与批处理](docs/CLI.md)
 
-## 12 月 31 日 · 保存工程、批量改字与双点校准
+## 0.1.2 · 保存工程、批量改字与双点校准
 
-本节功能可在[在线工作台](https://fzjjj.github.io/CueSplice/)或本仓库主分支使用。Mooncakes 与 GitHub Release 的 0.1.1 稳定版不含这些新增功能。
+在[在线工作台](https://fzjjj.github.io/CueSplice/)或[离线单文件版](https://github.com/FZJJJ/CueSplice/releases/download/v0.1.2/CueSplice.html)体验以下功能。MoonBit 开发者可安装 0.1.2，直接调用 `synchronize` 和 `sync_sheet`。
 
 1. **查找替换**。用面包店示例，查找「第一炉」，替换成「第一批」。选「预览替换」核对时间和前后文，再应用。可选择全部成片字幕或仅待复核，支持整批撤销。查找区分大小写，跳过基础样式标签。
 2. **保存工程**。点「工程 → 保存工程」下载 `.cuesplice` 文件。刷新后在「工程」中选择文件并恢复。文件含原字幕正文、清单、逐次修订、过短阈值及播放位置，请妥善保管。音视频和撤销记录不写入文件。恢复时重新计算时间轴并校验修订，校验失败保留当前编辑。
