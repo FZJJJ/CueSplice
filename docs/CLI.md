@@ -101,3 +101,16 @@ node cli.cjs examples/bakery.srt examples/bakery.tsv --audit review.md --max-cps
 ```sh
 ffmpeg -i edited.mp4 -f ffmetadata -i cuts.ffmeta -map 0 -map_chapters 1 -c copy chaptered.mp4
 ```
+
+## 双点校准
+
+主分支提供独立的 `--sync` 模式。输入一份已剪辑的字幕，按「字幕时间 1、视频时间 1、字幕时间 2、视频时间 2」给出两个对应点。用英文逗号分隔，支持十进制秒或 `HH:MM:SS.mmm`。两组时间各自严格递增。仅可搭配 `--format srt` 或 `--format vtt`，默认跟随输入格式。输出沿用原有的字幕序列化规则。
+
+```sh
+node cli.cjs examples/bakery.srt --sync 0,0.25,40,42.25 --format vtt
+moon run --target native cmd/main -- examples/bakery.srt --sync 0,0.25,40,42.25 --format vtt
+```
+
+两条命令均应输出从 00:00:00.565 到 00:00:03.085 的第一句。校准点之外会线性外推，出现负时间、超过最大时间或舍入为零时长时，整次转换失败，标准输出保持为空。
+
+MoonBit 调用 `@cuesplice.synchronize(cues, (0, 250), (40000, 42250))`，元组单位为毫秒。也可用 `@cuesplice.sync_sheet(cues, "0,0.25,40,42.25")`。二者返回 `Result[Array[Cue], String]`，保留输入顺序、原始 ID 和定位参数，原数组不变。

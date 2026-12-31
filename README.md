@@ -2,7 +2,7 @@
 
 把采访结尾的一句放到片头，中段提到 1.25 倍速，最后再放一次那句原话。CueSplice 让原字幕跟着这份剪辑清单一起移动。它在浏览器内完成时间换算，标出被截断、过短和重叠的句子，支持对重复出现的同一句分别改字，并可本地关联原片音视频进行离线听声复核。
 
-**在线体验：[https://fzjjj.github.io/CueSplice/](https://fzjjj.github.io/CueSplice/) · Mooncakes 文档：[FZJJJ/cuesplice](https://mooncakes.io/docs/FZJJJ/cuesplice) · 或下载后双击 [index.html](index.html) 离线试用。** 无需账号、网络、构建或 API 密钥。下载源码包后请先解压整个文件夹。只需单文件时，运行 `node scripts/portable.cjs`，然后打开 `release/CueSplice.html`（亦可在 [Releases](https://github.com/FZJJJ/CueSplice/releases) 直接下载）。命令行、网页与 MoonBit 依赖库共用同一套 `FZJJJ/cuesplice` 引擎。
+**在线体验：[https://fzjjj.github.io/CueSplice/](https://fzjjj.github.io/CueSplice/) · Mooncakes 文档：[FZJJJ/cuesplice](https://mooncakes.io/docs/FZJJJ/cuesplice) · 或下载后双击 [index.html](index.html) 离线试用。** 无需账号、网络、构建或 API 密钥。下载源码包后请先解压整个文件夹。只需单文件时，运行 `node scripts/portable.cjs`，然后打开 `release/CueSplice.html`（[Releases](https://github.com/FZJJJ/CueSplice/releases) 保留已发布的稳定版）。命令行、网页与 MoonBit 依赖库共用同一套 `FZJJJ/cuesplice` 引擎。
 
 ![面包店案例的双轨时间图和字幕复核表](docs/desktop.png)
 
@@ -10,10 +10,20 @@
 
 1. 默认的[面包店字幕](examples/bakery.srt)共 40 秒。[四段剪辑](examples/bakery.tsv)把原片 26 秒处的出炉镜头放到开头，中间两段分别调为 1.25 和 1.5 倍。成片为 **27.560 秒**，原第 8 句成为第一句。按空格回放字幕，点色块跳转。
 2. 点「待复核」查看两条字幕（右下角可自定义过短阈值，默认 750 毫秒）。第 9 句来自原片第 7 句，剪切后只剩约 267 毫秒。点开查看两端时间，也可点击「关联音视频」纯本地载入原片直接听切点原声，核实原话后修改这一次出现的文字。改字纳入撤销栈，调整其他未改动片段时会自动保留已改文字。
-3. 点「导出字幕」下载 SRT 或 WebVTT。可另存 TSV 剪辑清单与 JSON 追溯报告。报告包含时码、零起始下标、可选 WebVTT 原始 ID 和标记，不包含正文。清单不保存改字，关闭页面前请下载最终字幕。
+3. 点「导出字幕」下载 SRT 或 WebVTT。可另存 TSV 剪辑清单与 JSON 追溯报告。报告包含时码、零起始下标、可选 WebVTT 原始 ID 和标记，不包含正文。TSV 不保存改字，需要下次继续修改时，请另存工程。
 4. 想测试剪辑软件导出的文件，可在「导入清单」中选择 CMX 3600，按需选择帧率（24/25/30/50/60 fps 非丢帧）与源素材起始时码，载入 [short.edl](examples/short.edl)（25 fps、零起始）。三段成片应为 **12.800 秒**。详见 [EDL 导入条件](docs/EDL.md)。
 
 [查看手机布局](docs/mobile.png) · [命令行与批处理](docs/CLI.md)
+
+## 12 月 31 日 · 保存工程、批量改字与双点校准
+
+本节功能可在[在线工作台](https://fzjjj.github.io/CueSplice/)或本仓库主分支使用。Mooncakes 与 GitHub Release 的 0.1.1 稳定版不含这些新增功能。
+
+1. **查找替换**。用面包店示例，查找「第一炉」，替换成「第一批」。选「预览替换」核对时间和前后文，再应用。可选择全部成片字幕或仅待复核，支持整批撤销。查找区分大小写，跳过基础样式标签。
+2. **保存工程**。点「工程 → 保存工程」下载 `.cuesplice` 文件。刷新后在「工程」中选择文件并恢复。文件含原字幕正文、清单、逐次修订、过短阈值及播放位置，请妥善保管。音视频和撤销记录不写入文件。恢复时重新计算时间轴并校验修订，校验失败保留当前编辑。
+3. **双点校准**。如果字幕开头早了 0.25 秒、到 20 秒时早了 0.5 秒，填入两组时间 `0 → 0.25` 和 `20 → 20.5`。下载的副本会把第一句从 0–2 秒校准到 0.250–2.275 秒，工程和原有报告不变。采用两点间线性映射，区间外按同一比例延伸。若中间有删减，请先用剪辑清单处理。
+
+[校准算法](sync.mbt)使用 64 位整数计算，按毫秒四舍五入。命令行示例见[双点校准](docs/CLI.md#双点校准)。
 
 ## 0.1.1 · 检查读速并交付成片
 
@@ -96,7 +106,7 @@ node tests/browser.cjs
 node tests/browser.cjs release/CueSplice.html
 ```
 
-2026 年 12 月 30 日实测，JS、Wasm、Wasm-GC、Native 的 Debug 与 Release 各通过 47 项测试（含 128 组随机剪辑与 512 组异常输入），`moon run demo` 在 JS / Wasm-GC / Native 三端均通过，CLI 通过 15 项。普通网页和单文件版均在 Chrome 桌面及模拟手机尺寸下通过，包含无 HTTP 请求、错误恢复、自定义短字幕阈值、多帧率 EDL、文字修订保留与撤销、离线本地音视频联动复核和文件下载检查。
+2026 年 12 月 31 日实测，JS、Wasm、Wasm-GC、Native 的 Debug 与 Release 各通过 52 项测试（含 128 组随机剪辑与 512 组异常输入），`moon run demo` 在 JS / Wasm-GC / Native 三端均通过，CLI 通过 17 项。普通网页和单文件版均在 Chrome 桌面及模拟手机尺寸下通过，包含工程恢复与损坏文件保护、批量替换、双点校准、无 HTTP 请求、错误恢复、自定义短字幕阈值、多帧率 EDL、文字修订保留与撤销、离线本地音视频联动复核和文件下载检查。
 
 ## 许可与开发说明
 

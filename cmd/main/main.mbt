@@ -1,6 +1,7 @@
 ///|
 const HELP =
   #|CueSplice · native
+  #|cuesplice INPUT.srt --sync 0,0.25,60,60.5 [--format srt|vtt]
   #|cuesplice INPUT.srt CUTS.tsv [options]
   #|cuesplice INPUT.vtt CUTS.edl --cmx-fps 25 [--cmx-origin 01:00:00:00]
   #|cuesplice INPUT.srt --compact [--gap-ms 1200] [--pad-ms 150]
@@ -80,6 +81,7 @@ async fn execute() -> Int32 {
       }
       "--compact" | "--strict" => opts[key] = "true"
       "--format"
+      | "--sync"
       | "--min-ms"
       | "--max-cps"
       | "--cmx-fps"
@@ -100,8 +102,14 @@ async fn execute() -> Int32 {
       }
     }
   }
+  let sync = opts.contains("--sync")
+  if sync && opts.length() != (if opts.contains("--format") { 2 } else { 1 }) {
+    fail(
+      "--sync 是独立校准模式，只能与 --format srt 或 vtt 配合使用",
+    )
+  }
   let auto = opts.contains("--compact")
-  if files.length() != (if auto { 1 } else { 2 }) || files == ["-", "-"] {
+  if files.length() != (if auto || sync { 1 } else { 2 }) || files == ["-", "-"] {
     fail(HELP)
   }
   if !auto && (opts.contains("--gap-ms") || opts.contains("--pad-ms")) {
@@ -118,6 +126,22 @@ async fn execute() -> Int32 {
   }
   let source = input(files[0], 5242880)
   let cues = require_ok(@cuesplice.parse_captions(source))
+  let fmt : @cuesplice.CaptionFormat = if source
+    .trim_start()
+    .has_prefix("WEBVTT") {
+    Vtt
+  } else {
+    Srt
+  }
+  if opts.get("--sync") is Some(anchors) {
+    let out = require_ok(@cuesplice.sync_sheet(cues, anchors))
+    let kind = match opts.get("--format") {
+      Some(name) => require_ok(@cuesplice.CaptionFormat::parse(name))
+      None => fmt
+    }
+    @stdio.stdout.write(@utf8.encode(@cuesplice.render_captions(out, kind)))
+    return 0
+  }
   let clips = if auto {
     require_ok(
       @cuesplice.compact(
@@ -146,13 +170,6 @@ async fn execute() -> Int32 {
   }
   let plan = require_ok(@cuesplice.retime(cues, clips, min_ms=threshold))
   let output = plan.pieces.map(p => p.cue)
-  let fmt : @cuesplice.CaptionFormat = if source
-    .trim_start()
-    .has_prefix("WEBVTT") {
-    Vtt
-  } else {
-    Srt
-  }
   let body = match opts.get("--format") {
     None => @cuesplice.render_captions(output, fmt)
     Some("json") =>

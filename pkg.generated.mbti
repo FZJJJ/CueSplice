@@ -47,6 +47,10 @@ pub fn render_transcript(Array[Cue]) -> String
 
 pub fn retime(Array[Cue], Array[Clip], min_ms? : Int32) -> Result[Plan, String]
 
+pub fn sync_sheet(Array[Cue], String) -> Result[Array[Cue], String]
+
+pub fn synchronize(Array[Cue], (Int32, Int32), (Int32, Int32)) -> Result[Array[Cue], String]
+
 // Errors
 
 // Types and methods

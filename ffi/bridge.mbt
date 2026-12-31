@@ -111,6 +111,30 @@ pub fn correct(
   format : String,
   patches : String,
 ) -> String {
+  render_revised(source, edits, format, patches, None)
+}
+
+///|
+/// Calibrate revised pieces directly, including plans larger than the input limit.
+#export_name("syncPlan")
+pub fn sync_plan(
+  source : String,
+  edits : String,
+  format : String,
+  patches : String,
+  anchors : String,
+) -> String {
+  render_revised(source, edits, format, patches, Some(anchors))
+}
+
+///|
+fn render_revised(
+  source : String,
+  edits : String,
+  format : String,
+  patches : String,
+  anchors : String?,
+) -> String {
   let fmt = match @cuesplice.CaptionFormat::parse(format) {
     Ok(v) => v
     Err(_) => return failure("未知字幕格式")
@@ -133,9 +157,17 @@ pub fn correct(
     Ok(value) => value
     Err(e) => return failure(e)
   }
-  let out = match @cuesplice.apply_corrections(plan, changes) {
+  let revised = match @cuesplice.apply_corrections(plan, changes) {
     Ok(xs) => xs
     Err(e) => return failure(e)
+  }
+  let out = match anchors {
+    None => revised
+    Some(raw) =>
+      match @cuesplice.sync_sheet(revised, raw) {
+        Ok(xs) => xs
+        Err(e) => return failure(e)
+      }
   }
   let reply : Json = {
     "ok": true,
@@ -191,5 +223,28 @@ pub fn deliver(
     _ => return failure("未知交付格式")
   }
   let reply : Json = { "ok": true, "body": @json.to_json(body) }
+  reply.stringify()
+}
+
+///|
+/// Calibrate a rendered subtitle copy, leaving the edit plan unchanged.
+#export_name("syncCopy")
+pub fn sync_copy(source : String, anchors : String, format : String) -> String {
+  let fmt = match @cuesplice.CaptionFormat::parse(format) {
+    Ok(v) => v
+    Err(e) => return failure(e)
+  }
+  let cues = match source_data(source) {
+    Ok(xs) => xs
+    Err(e) => return failure(e)
+  }
+  let output = match @cuesplice.sync_sheet(cues, anchors) {
+    Ok(xs) => xs
+    Err(e) => return failure(e)
+  }
+  let reply : Json = {
+    "ok": true,
+    "subtitle": @json.to_json(@cuesplice.render_captions(output, fmt)),
+  }
   reply.stringify()
 }

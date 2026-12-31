@@ -229,6 +229,7 @@ $('minMs').onchange=e=>attempt(()=>updateThreshold(e.target.value.trim()));
 
 function refresh(out,focus,revision=new Map(),keepTime=null) {
   corrections=revision;
+  $('revisionCount').textContent='已修订 '+corrections.size+' 条';
   stop(); stopAudition(); state=out; mediaClipIdx=-1;
   sourceLength=Math.max(info.duration,...state.clips.map(c=>c.end));
   total=state.plan.boundaries.at(-1);
@@ -411,6 +412,7 @@ function detail(id) {
     if(updated.size) corrected(format,updated);
     pushHistory();
     corrections=updated;
+    $('revisionCount').textContent='已修订 '+corrections.size+' 条';
     $('undo').disabled=!past.length; $('redo').disabled=!future.length;
     const row=$('cue'+id);
     if(row) row.children[1].textContent=(updated.has(id)?'✎ ':'')+contentAt(id);
@@ -534,7 +536,7 @@ $('export').onclick=()=>{
 $('help').onclick=()=>dialog('使用说明',`<p><strong>1　导入原片字幕（可选关联本地音视频）</strong><br>拖入 UTF-8 编码的 SRT 或 WebVTT，或粘贴原文。点击「关联音视频」或直接拖入本地 MP4 / WAV，即可在浏览器离线同步预览和听声复核。</p>
 <p><strong>2　还原你的剪辑</strong><br>录入保留的原片区间和倍速，或导入 TSV / 多帧率 CMX 3600 EDL（24/25/30/50/60 fps，支持源时码偏移）。拖动编号调序，手机上点编号上移或下移。</p>
 <p><strong>3　回放与复核</strong><br>按空格播放字幕，点色块定位。点字幕查看原片位置、听原片切点或修订成片文字。未变动片段的文字修订在调整其他片段时会自动保留，且文字修改与剪辑共用撤销栈。</p>
-<p><strong>4　保存</strong><br>分别保存字幕、剪辑清单和 JSON 追溯报告。页面只在内存中处理数据，刷新即清空。</p>`,
+<p><strong>4　保存</strong><br>「工程」可保存字幕、清单、修订和播放位置。用「查找替换」统一人名，用「双点校准」另存时间修正后的副本。刷新前请保存工程。</p>`,
     [['载入示例',()=>$('loadDemo').click()],['知道了',closeDialog]]);
 document.ondragover=e=>{
   if(!e.dataTransfer.types.includes('Files')) return;

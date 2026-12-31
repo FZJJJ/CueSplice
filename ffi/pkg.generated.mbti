@@ -14,6 +14,10 @@ pub fn inspect_source(String) -> String
 
 pub fn parse_clock(String) -> Int32
 
+pub fn sync_copy(String, String, String) -> String
+
+pub fn sync_plan(String, String, String, String, String) -> String
+
 // Errors
 
 // Types and methods

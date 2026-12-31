@@ -67,3 +67,30 @@ test "FFI exports use revised text but keep the audit private" {
   assert_true(deliver(s, "0 1", 0, patches, "txt", 3).contains("private"))
   assert_true(deliver(s, "0 1", 0, patches, "ffmeta", 3).contains("END=1000"))
 }
+
+///|
+test "sync copy handles malformed inputs and converts subtitle formats" {
+  let s = "00:00:00,000 --> 00:00:01,000\nA"
+  assert_true(
+    sync_copy(s, "0,0.5,1,2", "vtt").contains("00:00:00.500 --> 00:00:02.000"),
+  )
+  for
+    reply in [
+      sync_copy("", "0,0,1,1", "srt"),
+      sync_copy(s, "bad", "vtt"),
+      sync_copy(s, "0,0,1,1", "bad"),
+    ] {
+    assert_true(reply.contains("\"ok\":false"))
+  }
+}
+
+///|
+test "calibration follows occurrence revisions without changing the source" {
+  let s = "00:00:00,000 --> 00:00:01,000\nA"
+  let reply = sync_plan(s, "0 1\n0 1", "vtt", "[[1,\"B\"]]", "0,0.1,2,2.1")
+  assert_true(reply.contains("00:00:01.100 --> 00:00:02.100\\nB"))
+  assert_true(reply.contains("00:00:00.100 --> 00:00:01.100\\nA"))
+  assert_true(
+    sync_plan(s, "0 1", "vtt", "[]", "0,0,1,0").contains("\"ok\":false"),
+  )
+}

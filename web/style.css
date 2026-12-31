@@ -185,3 +185,15 @@ dialog .paneltop { justify-content:space-between }
 }
 
 #content #copyText {min-height:88px;font-family:inherit;font-size:15px}
+
+.review-tools { display:flex; align-items:center; gap:6px; padding:0 14px 10px; flex-wrap:wrap }
+.review-tools button { height:30px; background:#ffffff08; font-size:12px }
+#revisionCount { margin-left:auto; color:var(--accent); font-size:12px }
+#content #matchPreview { min-height:76px; font-size:13px }
+@media(max-width:750px) {
+  #project { padding:0 6px }
+  #project svg { display:none }
+  .filebuttons { gap:4px; flex-shrink:0 }
+  .review-tools { padding:0 10px 9px; gap:4px }
+  .review-tools button { padding:0 6px }
+}

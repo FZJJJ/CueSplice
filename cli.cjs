@@ -9,6 +9,7 @@ const { parseArgs, TextDecoder } = require('node:util');
 const HELP = `CueSplice · 按剪辑顺序重排 SRT / WebVTT 字幕
 
 node cli.cjs 输入.srt 清单.tsv [选项]
+node cli.cjs 输入.srt --sync 0,0.25,40,42.25 [--format srt|vtt]
 node cli.cjs 输入.srt 剪辑.edl --cmx-fps 24 [--cmx-origin 01:00:00:00] [选项]
 node cli.cjs 输入.vtt --compact [--gap-ms 1200] [--pad-ms 150] [选项]
 
@@ -37,6 +38,7 @@ function options() {
       strict: { type: 'boolean' },
       compact: { type: 'boolean' },
       format: { type: 'string' },
+      sync: { type: 'string' },
       audit: { type: 'string' },
       'max-cps': { type: 'string' },
       transcript: { type: 'string' },
@@ -57,7 +59,10 @@ function options() {
     if (seen.has(token.name)) throw new Error(`选项 --${token.name} 重复`);
     seen.add(token.name);
   }
-  if (positionals.length !== (v.compact ? 1 : 2)) {
+  if (v.sync !== undefined && Object.keys(v).some(k => !['format', 'sync'].includes(k))) {
+    throw new Error('--sync 只能与 --format 配合使用');
+  }
+  if (positionals.length !== (v.compact || v.sync !== undefined ? 1 : 2)) {
     throw new Error('请指定输入字幕，并在清单路径和 --compact 之间任选一项。用 --help 查看用法');
   }
   if (v.format !== undefined && !['srt', 'vtt'].includes(v.format)) {
@@ -92,7 +97,7 @@ function options() {
   if (!cps) throw new Error('--max-cps 须大于零');
   return {
     cps, audit: v.audit, transcript: v.transcript, chapters: v.chapters,
-    input: positionals[0], edits: positionals[1], compact: v.compact,
+    sync: v.sync, input: positionals[0], edits: positionals[1], compact: v.compact,
     format: v.format, strict: v.strict, report: v.report, save: v['save-edits'],
     cmxFps: v['cmx-fps'], cmxOrigin: v['cmx-origin'],
     threshold: number('min-ms', 750, 359999999),
@@ -215,6 +220,10 @@ function main() {
   const core = require('./web/core.js');
   const source = readText(opt.input, '输入字幕', 5 * 1024 * 1024);
   const format = opt.format ?? (/^\s*WEBVTT(?:[ \t\r\n]|$)/.test(source) ? 'vtt' : 'srt');
+  if (opt.sync !== undefined) {
+    process.stdout.write(decode(core.syncCopy(source, opt.sync, format)).subtitle);
+    return;
+  }
   let edits;
   if (opt.compact) {
     edits = toTSV(decode(core.compactEdits(source, opt.gap, opt.pad)).clips);

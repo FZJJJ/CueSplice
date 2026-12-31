@@ -19,7 +19,7 @@ const html=read('index.html')
   .replace(/<script src="(web\/[a-z]+\.js)"><\/script>/g,(_,file)=>inline(read(file)))
   .replace("script-src 'self'",()=> 'script-src '+scripts.join(' '))
   .replace('</body>',()=>'<template id="licenses"><pre>'+notices+'</pre></template>\n</body>');
-if (scripts.length!==4 || /\b(?:src|href)="web\//.test(html)) throw Error('Unresolved assets');
+if (scripts.length!==5 || /\b(?:src|href)="web\//.test(html)) throw Error('Unresolved assets');
 mkdirSync(resolve(root,'release'),{recursive:true});
 writeFileSync(resolve(root,'release/CueSplice.html'),html);
 console.log('release/CueSplice.html', Buffer.byteLength(html), 'bytes');

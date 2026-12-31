@@ -212,3 +212,10 @@ test('delivery files use the same timeline and roll back on collisions', t => {
   assert.equal(fs.existsSync(f('new.md')), false);
   run([source, cuts, '--audit', f('new.md'), '--max-cps', '0'], 1);
 });
+test('standalone calibration validates before writing', () => {
+  const {stdout}=run([source,'--sync','0,0.25,40,42.25','--format','vtt']);
+  assert.match(stdout,/00:00:00\.565 --> 00:00:03\.085/);
+  run([source,'--sync','0,0,1,0'],1);
+  run([source,'--sync','0,0,1,1','--strict'],1);
+  run([source,cuts,'--sync','0,0,1,1'],1);
+});

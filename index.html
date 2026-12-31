@@ -21,6 +21,7 @@
   <div class="fileline">
     <div class="filename"><span class="fileicon" data-icon="sub"></span><b id="fileName"></b><span id="sampleTag" class="tag">示例</span></div>
     <div class="filebuttons">
+      <button id="project" class="plain" data-icon="copy" title="保存或恢复本地工程">工程</button>
       <button id="loadDemo" class="plain" data-icon="reset">载入示例</button>
       <button id="mediaBtn" class="plain" data-icon="media" title="载入本地原片视频或音频以联动听声复核（不上传）">关联音视频</button>
       <input type="file" id="mediaInput" accept="video/*,audio/*" hidden>
@@ -86,6 +87,11 @@
         <span class="spacer"></span>
         <div class="toggle"><button id="all" aria-pressed="true">全部</button><button id="issues" aria-pressed="false">待复核 <span id="warnings"></span></button></div>
       </div>
+      <div class="review-tools">
+        <button class="plain" id="replace" data-icon="list">查找替换</button>
+        <button class="plain" id="sync" data-icon="flow">双点校准</button>
+        <span id="revisionCount"></span>
+      </div>
       <div class="result headings"><span>成片起点</span><span>字幕内容</span><span>检查结果</span></div>
       <div id="results"></div>
       <div class="foot">
@@ -97,7 +103,7 @@
       </div>
     </section>
   </div>
-  <footer><span>在浏览器内处理，刷新前请导出。</span><span>MoonBit &nbsp; / &nbsp; CueSplice 0.1</span></footer>
+  <footer><span>离线处理 · 刷新前请保存工程。</span><span>MoonBit &nbsp; / &nbsp; CueSplice 0.1</span></footer>
 </main>
 <dialog id="modal" aria-labelledby="dialogTitle">
   <div class="paneltop"><h2 id="dialogTitle"></h2><button id="close" class="plain iconOnly" data-icon="close" title="关闭"></button></div>
@@ -111,5 +117,6 @@
 <script src="web/sample.js"></script>
 <script src="web/timeline.js"></script>
 <script src="web/app.js"></script>
+<script src="web/tools.js"></script>
 </body>
 </html>

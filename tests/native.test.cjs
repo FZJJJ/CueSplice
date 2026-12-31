@@ -43,3 +43,11 @@ test('strict output and invalid input have distinct exit codes',()=>{
   for (const args of [['-','-'],[s,t,'--unknown'],[s,t,'--max-cps','0'],[s,t,'--format','zz'],[s,t,'--min-ms','-1'],[s,t,'--strict','--strict'],[s,'--compact','--cmx-fps','24'],[s,t,'--gap-ms','4'],[s,'missing.tsv'],[s,t,'--cmx-origin','01:00:00:00']]) run(args,1);
   run(['-',t],1,Buffer.from([0xff]));
 });
+test('two-anchor drift correction, conversion, invalid intervals and flags',()=>{
+  const anchors='0,0.25,40,42.25';
+  const out=run([s,'--sync',anchors,'--format','vtt']);
+  assert.equal(out,JSON.parse(core.syncCopy(source,anchors,'vtt')).subtitle);
+  assert.match(out,/00:00:00.565 --> 00:00:03.085/);
+  assert.equal(run(['-','--sync','0,0,1,1'],0,source),JSON.parse(core.syncCopy(source,'0,0,1,1','srt')).subtitle);
+  for(const args of [[s,'--sync','1,0,2,1'],[s,t,'--sync',anchors],[s,'--sync',anchors,'--compact'],[s,'--sync',anchors,'--format','json']]) run(args,1);
+});
